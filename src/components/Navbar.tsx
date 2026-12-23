@@ -132,47 +132,15 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Logo & Store Title */}
-          <div className="flex items-center space-x-3 cursor-pointer" onClick={() => setActiveTab('pos')}>
+          <div className="flex items-center space-x-3 cursor-pointer min-w-0" onClick={() => setActiveTab('pos')}>
             <div className="bg-gradient-to-tr from-emerald-600 via-teal-600 to-emerald-700 p-2.5 rounded-xl shadow-md flex items-center justify-center">
               <Store className="w-6 h-6 text-white" />
             </div>
-            <div>
-              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                <h1 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-wide">
+            <div className="hidden sm:block min-w-0">
+              <div>
+                <h1 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-wide truncate">
                   {shopSettings.shopName || 'THAI MULTI BUSINESS POS'}
                 </h1>
-                <span className="bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded-full border border-emerald-200 font-semibold">
-                  B.E. 2569 Compliant
-                </span>
-                {isSyncing ? (
-                  <span
-                    className="bg-sky-100 text-sky-800 text-[11px] px-2.5 py-0.5 rounded-full border border-sky-300 font-bold flex items-center gap-1.5 shadow-2xs animate-pulse"
-                    title={`กำลังซิงค์ข้อมูล ${pendingSyncCount} รายการลง Cloud Firestore...`}
-                  >
-                    <RefreshCw className="w-3 h-3 text-sky-600 animate-spin" />
-                    <span>กำลังซิงค์... ({pendingSyncCount})</span>
-                  </span>
-                ) : isCloudSynced ? (
-                  <span
-                    className="bg-emerald-100 text-emerald-800 text-[11px] px-2.5 py-0.5 rounded-full border border-emerald-300 font-bold flex items-center gap-1 shadow-2xs"
-                    title={lastSyncTime ? `ซิงค์กับ Firestore ล่าสุดเมื่อ ${lastSyncTime}` : 'เชื่อมต่อระบบ Cloud เรียบร้อย'}
-                  >
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>เรียลไทม์ ซิงค์แล้ว</span>
-                  </span>
-                ) : (
-                  <span className="bg-amber-100 text-amber-800 text-[11px] px-2.5 py-0.5 rounded-full border border-amber-300 font-medium animate-pulse">
-                    กำลังเชื่อมต่อ Cloud...
-                  </span>
-                )}
-                <button
-                  onClick={logout}
-                  className="bg-rose-50 hover:bg-rose-100 text-rose-700 hover:text-rose-800 text-xs px-2.5 py-0.5 rounded-full border border-rose-200 font-bold flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                  title="ออกจากระบบ (Logout)"
-                >
-                  <LogOut className="w-3.5 h-3.5 text-rose-600" />
-                  <span>ออกจากระบบ</span>
-                </button>
               </div>
               <p className="text-xs text-slate-500 flex items-center gap-1 font-medium hidden sm:flex">
                 <span>🌿 กัญชาสมุนไพรควบคุม</span>
@@ -184,27 +152,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
             </div>
           </div>
 
-          {/* Quick Info & Compliance Status */}
-          <div className="hidden lg:flex items-center space-x-3 text-xs">
-            <div className="flex items-center space-x-1.5 bg-amber-50/80 px-3 py-1.5 rounded-lg border border-amber-200">
-              <ShieldAlert className="w-4 h-4 text-amber-600" />
-              <span className="text-slate-700">ใบอนุญาตสมุนไพร:</span>
-              <span className="text-amber-800 font-mono font-semibold">
-                {shopSettings.cannabisLicenseNo}
-              </span>
-            </div>
-
-            <div className="flex items-center space-x-1.5 bg-blue-50/80 px-3 py-1.5 rounded-lg border border-blue-200">
-              <Clock className="w-4 h-4 text-blue-600" />
-              <span className="text-slate-700">อย. กระท่อม:</span>
-              <span className="text-blue-800 font-mono font-semibold">
-                {shopSettings.kratomFdaNo}
-              </span>
-            </div>
-          </div>
-
           {/* User Profile & Main Menu Dropdown Trigger */}
-          <div className="flex items-center space-x-2 sm:space-x-2.5">
+          <div className="flex shrink-0 items-center space-x-1.5 sm:space-x-2.5">
             {/* Global Light / Dark Mode Toggle Button */}
             <button
               onClick={toggleDarkMode}
@@ -497,6 +446,62 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+        {/* Status row: compliance, cloud sync, logout */}
+        <div className="flex items-center justify-between gap-3 pb-2">
+          <div className="flex-1 grid grid-cols-3 sm:flex items-center gap-2 [&>*]:h-7 [&>*]:justify-center [&>*]:whitespace-nowrap [&>*]:inline-flex [&>*]:items-center [&>*]:text-[11px] max-sm:[&>*]:px-1">
+            <span className="bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded-full border border-emerald-200 font-semibold">
+              B.E. 2569<span className="hidden sm:inline">&nbsp;Compliant</span>
+            </span>
+            {isSyncing ? (
+              <span
+                className="bg-sky-100 text-sky-800 text-[11px] px-2.5 py-0.5 rounded-full border border-sky-300 font-bold flex items-center gap-1.5 shadow-2xs animate-pulse"
+                title={`กำลังซิงค์ข้อมูล ${pendingSyncCount} รายการลง Cloud Firestore...`}
+              >
+                <RefreshCw className="w-3 h-3 text-sky-600 animate-spin" />
+                <span>กำลังซิงค์... ({pendingSyncCount})</span>
+              </span>
+            ) : isCloudSynced ? (
+              <span
+                className="bg-emerald-100 text-emerald-800 text-[11px] px-2.5 py-0.5 rounded-full border border-emerald-300 font-bold flex items-center gap-1 shadow-2xs"
+                title={lastSyncTime ? `ซิงค์กับ Firestore ล่าสุดเมื่อ ${lastSyncTime}` : 'เชื่อมต่อระบบ Cloud เรียบร้อย'}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span><span className="hidden sm:inline">เรียลไทม์ </span>ซิงค์แล้ว</span>
+              </span>
+            ) : (
+              <span className="bg-amber-100 text-amber-800 text-[11px] px-2.5 py-0.5 rounded-full border border-amber-300 font-medium animate-pulse">
+                กำลังเชื่อมต่อ Cloud...
+              </span>
+            )}
+            <button
+              onClick={logout}
+              className="bg-rose-50 hover:bg-rose-100 text-rose-700 hover:text-rose-800 text-xs px-2.5 py-0.5 rounded-full border border-rose-200 font-bold flex items-center gap-1 transition cursor-pointer shadow-2xs"
+              title="ออกจากระบบ (Logout)"
+            >
+              <LogOut className="w-3.5 h-3.5 text-rose-600" />
+              <span>ออกจากระบบ</span>
+            </button>
+          </div>
+
+          {/* Quick Info & Compliance Status */}
+          <div className="hidden xl:flex shrink-0 items-center space-x-3 text-[11px]">
+            <div className="flex items-center space-x-1.5 bg-amber-50/80 px-3 h-7 rounded-full border border-amber-200">
+              <ShieldAlert className="w-4 h-4 text-amber-600" />
+              <span className="text-slate-700">ใบอนุญาตสมุนไพร:</span>
+              <span className="text-amber-800 font-mono font-semibold">
+                {shopSettings.cannabisLicenseNo}
+              </span>
+            </div>
+
+            <div className="flex items-center space-x-1.5 bg-blue-50/80 px-3 h-7 rounded-full border border-blue-200">
+              <Clock className="w-4 h-4 text-blue-600" />
+              <span className="text-slate-700">อย. กระท่อม:</span>
+              <span className="text-blue-800 font-mono font-semibold">
+                {shopSettings.kratomFdaNo}
+              </span>
             </div>
           </div>
         </div>
