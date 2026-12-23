@@ -24,7 +24,7 @@ function MainApp() {
   if (!isAuthenticated) {
     return (
       <div className="flex flex-col min-h-screen">
-        <div className="flex-1">
+        <div className="flex-1 flex flex-col">
           <LoginScreen />
         </div>
         <footer className="py-2.5 bg-slate-900 text-slate-300 text-center text-xs sm:text-sm font-bold flex items-center justify-center space-x-2 border-t border-slate-800 z-20">
