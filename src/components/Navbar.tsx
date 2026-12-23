@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { usePOS } from '../context/POSContext';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeSelectorModal } from './common/ThemeSelectorModal';
+import { ManagerAuthModal } from './common/ManagerAuthModal';
 import {
   Store,
   UserCheck,
@@ -46,7 +47,6 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
   const {
     currentUser,
-    setCurrentUser,
     users,
     shopSettings,
     resetToDemoData,
@@ -62,6 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
   const [showThemeModal, setShowThemeModal] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [showInfoModal, setShowInfoModal] = useState(false);
+  const [showResetAuth, setShowResetAuth] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown when clicking outside
@@ -362,7 +363,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
                   <div className="pt-2 border-t border-slate-100 space-y-1.5">
                     <div className="px-2 text-[11px] font-bold text-slate-500 flex items-center space-x-1">
                       <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>สลับสิทธิ์ใช้งาน (Permission Switcher)</span>
+                      <span>สลับผู้ใช้งาน (ต้องเข้าสู่ระบบใหม่)</span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-1.5 text-xs">
@@ -370,8 +371,9 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
                         <button
                           key={u.id}
                           onClick={() => {
-                            setCurrentUser(u);
                             setShowUserDropdown(false);
+                            // another account needs its own password or PIN
+                            if (u.id !== currentUser.id) logout();
                           }}
                           className={`p-2 rounded-xl text-[11px] font-semibold flex items-center space-x-2 transition cursor-pointer border ${
                             currentUser.id === u.id
@@ -434,9 +436,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
                     <button
                       onClick={() => {
                         setShowUserDropdown(false);
-                        if (confirm('คุณต้องการรีเซ็ตข้อมูลตัวอย่างย้อนกลับเป็นค่าเริ่มต้นหรือไม่?')) {
-                          resetToDemoData();
-                        }
+                        setShowResetAuth(true);
                       }}
                       className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center justify-center space-x-1.5 transition cursor-pointer border border-slate-300"
                     >
@@ -506,6 +506,17 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
           </div>
         </div>
       </div>
+
+      <ManagerAuthModal
+        isOpen={showResetAuth}
+        onClose={() => setShowResetAuth(false)}
+        onSuccess={() => {
+          if (confirm('คุณต้องการรีเซ็ตข้อมูลตัวอย่างย้อนกลับเป็นค่าเริ่มต้นหรือไม่?')) {
+            resetToDemoData();
+          }
+        }}
+        actionTitle="ขออนุมัติรีเซ็ตข้อมูลสาธิต"
+      />
 
       {/* Theme Selector Modal */}
       <ThemeSelectorModal isOpen={showThemeModal} onClose={() => setShowThemeModal(false)} />

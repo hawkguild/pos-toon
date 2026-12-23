@@ -623,8 +623,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (cleanUser === 'admin' && (u.role === 'super_admin' || u.username === 'admin'));
       const matchSecret =
         u.password === cleanPass ||
-        u.pin === cleanPass ||
-        cleanPass === 'P@ssw0rd';
+        u.pin === cleanPass;
       return matchName && matchSecret;
     });
 
@@ -632,22 +631,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCurrentUser(matched);
       setIsAuthenticated(true);
       addAuditLog('USER_LOGIN', 'settings', `เข้าสู่ระบบสำเร็จ: ${matched.name} (${matched.role})`);
-      return true;
-    }
-
-    // Special fallback for admin / P@ssw0rd if user list was modified
-    if (cleanUser === 'admin' && cleanPass === 'P@ssw0rd') {
-      const adminUser = users.find((u) => u.role === 'super_admin') || {
-        id: 'usr-admin',
-        name: 'ผู้ดูแลระบบ (Admin)',
-        username: 'admin',
-        password: 'P@ssw0rd',
-        role: 'super_admin' as UserRole,
-        pin: '8888',
-      };
-      setCurrentUser(adminUser);
-      setIsAuthenticated(true);
-      addAuditLog('USER_LOGIN', 'settings', `เข้าสู่ระบบ Admin สำเร็จ`);
       return true;
     }
 
@@ -1813,16 +1796,28 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const prodIdx = updatedProducts.findIndex((p) => p.id === item.productId);
       if (prodIdx >= 0) {
         const prod = updatedProducts[prodIdx];
-        const newStock = prod.stock + item.quantity;
-        updatedProducts[prodIdx] = { ...prod, stock: newStock };
+        const newStock = prod.stockQuantity + item.quantity;
+        const restoredProd: Product = {
+          ...prod,
+          stockQuantity: newStock,
+          status: prod.status === 'out_of_stock' && newStock > 0 ? 'available' : prod.status,
+        };
+        updatedProducts[prodIdx] = restoredProd;
+        runSyncWrite(saveProductToFirestore(restoredProd));
 
         // If Cannabis item with Lot number
-        if (item.lotNumber) {
-          const lotIdx = updatedLots.findIndex((l) => l.lotNumber === item.lotNumber);
+        if (prod.category === 'cannabis' && item.lotNumber) {
+          const lotIdx = updatedLots.findIndex((l) => l.lotNumber === item.lotNumber || l.id === item.lotNumber);
           if (lotIdx >= 0) {
             const lot = updatedLots[lotIdx];
-            const newLotQty = lot.remainingGrams + item.quantity;
-            updatedLots[lotIdx] = { ...lot, remainingGrams: newLotQty };
+            const newLotWeight = lot.remainingWeightGrams + item.quantity;
+            const restoredLot: CannabisLot = {
+              ...lot,
+              remainingWeightGrams: newLotWeight,
+              status: newLotWeight <= 0 ? 'depleted' : newLotWeight < 10 ? 'low' : 'available',
+            };
+            updatedLots[lotIdx] = restoredLot;
+            runSyncWrite(saveCannabisLotToFirestore(restoredLot));
           }
         }
 
@@ -1894,6 +1889,23 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (prev || []).map((o) => (o.id === orderId ? updatedOrder : o))
     );
     runSyncWrite(saveSaleToFirestore(updatedOrder));
+
+    // The money leaves the drawer of the shift that is open now
+    if (currentShift && currentShift.status === 'active') {
+      const paid = (...methods: string[]) =>
+        (targetOrder.paymentMethods || [])
+          .filter((p) => methods.includes(p.method))
+          .reduce((sum, p) => sum + p.amount, 0);
+      const updatedShift: CashierShift = {
+        ...currentShift,
+        cashSalesThb: currentShift.cashSalesThb - paid('cash'),
+        promptPaySalesThb: currentShift.promptPaySalesThb - paid('promptpay', 'transfer'),
+        cardSalesThb: currentShift.cardSalesThb - paid('card'),
+        totalSalesThb: currentShift.totalSalesThb - targetOrder.netTotal,
+      };
+      setCurrentShift(updatedShift);
+      setShifts((all) => all.map((s) => (s.id === updatedShift.id ? updatedShift : s)));
+    }
 
     // Audit Log
     addAuditLog(
@@ -1984,7 +1996,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!targetUser) {
       return { success: false, message: 'ไม่พบข้อมูลผู้ใช้งานที่เลือกในระบบ' };
     }
-    if (targetUser.pin !== pin && pin !== 'P@ssw0rd') {
+    if (targetUser.pin !== pin) {
       return { success: false, message: 'รหัส PIN 4 หลักไม่ถูกต้อง กรุณาระบุรหัส PIN ของผู้รับกะ' };
     }
 
@@ -2090,7 +2102,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Reset to Demo Data
   const resetToDemoData = () => {
     localStorage.clear();
-    setShopSettings(INITIAL_SHOP_SETTINGS);
+    setShopSettingsInternal(INITIAL_SHOP_SETTINGS); // this device only, not the cloud copy
     setProducts(INITIAL_PRODUCTS);
     setCannabisLots(INITIAL_CANNABIS_LOTS);
     setKratomBatches(INITIAL_KRATOM_BATCHES);
