@@ -1333,6 +1333,10 @@ export const POSTerminal: React.FC = () => {
             setShowPaymentModal(false);
             setIsMobileCartOpen(false);
             setCompletedOrder(order);
+            // These belong to the bill just sold; the next customer starts blank
+            setSelectedCustomer(null);
+            setPatientNote('');
+            setPrescriptionRef('');
           }}
           customer={selectedCustomer}
           patientMedicalNote={patientNote}

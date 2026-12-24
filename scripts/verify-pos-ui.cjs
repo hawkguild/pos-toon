@@ -554,9 +554,9 @@ async function checkCartControls(page, label) {
     t.x + t.width <= b.x || t.y + t.height <= b.y, JSON.stringify({ t, b }));
 
   await select.selectOption({ index: 1 });
-  const receipt = await checkCashSale(page, label);
-  check(`${label}: the chosen member is on the receipt`,
-    (await receipt.innerText()).includes((await select.locator('option:checked').textContent()).trim().split(' (')[0]));
+  const memberName = (await select.locator('option:checked').textContent()).trim().split(' (')[0];
+  const receipt = await checkCashSale(page, label); // clears the select
+  check(`${label}: the chosen member is on the receipt`, (await receipt.innerText()).includes(memberName));
   await shot(page, `${label}-receipt`);
   check(`${label}: shortcut toast goes away by itself`, await isGone(toast, 3000));
 }
@@ -886,6 +886,47 @@ async function checkCashReceived(page, label) {
   }
 }
 
+/** The member and prescription number belong to one bill: kept when payment is cancelled, saved with the sale, then cleared. */
+async function checkBuyerCleared(page, label) {
+  const member = page.getByRole('combobox', { name: 'เลือกลูกค้า / สมาชิก' });
+  const prescription = page.getByRole('textbox', { name: /^เลขที่ใบสั่งจ่ายสมุนไพร/ });
+  const addCannabis = async () => {
+    await card(page, 'CNB-001').click();
+    await page.getByRole('button', { name: /^เพิ่มลงตะกร้า/ }).click();
+  };
+  const sell = async () => {
+    await checkoutButton(page).click();
+    await page.getByRole('button', { name: /ยืนยันการชำระเงิน/ }).click();
+    const orderNo = (await page.locator('.printable-receipt').innerText()).match(/ORD-[\d-]+/)[0];
+    await page.getByRole('button', { name: 'ปิดหน้าต่าง' }).click();
+    return page.evaluate((no) => Object.values(localStorage)
+      .flatMap((value) => { try { return JSON.parse(value); } catch { return []; } })
+      .find((entry) => entry && entry.orderNo === no && entry.paymentMethods), orderNo);
+  };
+
+  await addCannabis();
+  await member.selectOption({ index: 1 });
+  const memberId = await member.inputValue();
+  await prescription.fill('RX-001');
+  await checkoutButton(page).click();
+  await paymentTitle(page).waitFor();
+  await settle(page);
+  await page.keyboard.press('Escape');
+  await paymentTitle(page).waitFor({ state: 'detached' });
+  check(`${label}: cancelling payment keeps the member and prescription number`,
+    (await member.inputValue()) === memberId && (await prescription.inputValue()) === 'RX-001');
+
+  const first = await sell();
+  check(`${label}: the sale is saved with its member and prescription number`,
+    memberId !== '' && first?.customerId === memberId && first?.prescriptionRef === 'RX-001', JSON.stringify(first));
+  check(`${label}: the member is cleared after the sale`, (await member.inputValue()) === '');
+  await addCannabis();
+  check(`${label}: the prescription number is cleared after the sale`, (await prescription.inputValue()) === '');
+  const second = await sell();
+  check(`${label}: the next sale has no member or prescription number`,
+    Boolean(second) && !second.customerId && !second.prescriptionRef, JSON.stringify(second));
+}
+
 async function checkPrint(page, label) {
   await fillCart(page);
   if (await cartBar(page).isVisible()) await cartBar(page).click();
@@ -1020,6 +1061,7 @@ function listCases(browser) {
     add(`receipt-${items}`, { viewport: VIEWPORTS.desktop, cartItems: items, dark: items === 16 }, (page, label) => checkLongReceipt(page, label, items, items === 16));
   }
   add('cash-received', { viewport: VIEWPORTS.desktop }, checkCashReceived);
+  add('buyer-cleared', { viewport: VIEWPORTS.desktop }, checkBuyerCleared);
   add('daily-slip', { viewport: VIEWPORTS.desktop, cartItems: 6 }, checkDailySlip);
   add('daily-slip-dark', { viewport: VIEWPORTS.desktop, cartItems: 6, dark: true }, async (page, label) => {
     await checkDailySlip(page, label);
