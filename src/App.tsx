@@ -36,13 +36,16 @@ function MainApp() {
     );
   }
 
+  // The POS tab prints receipts of any length, so nothing around them may take up space on paper
+  const isPos = activeTab === 'pos';
+
   return (
-    <div className="min-h-screen bg-slate-100/90 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(16,185,129,0.06),rgba(255,255,255,0))] text-slate-900 flex flex-col font-sans selection:bg-emerald-600 selection:text-white">
+    <div className={`${isPos ? 'print:block print:min-h-0' : ''} min-h-screen bg-slate-100/90 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(16,185,129,0.06),rgba(255,255,255,0))] text-slate-900 flex flex-col font-sans selection:bg-emerald-600 selection:text-white`}>
       {/* Top Header Navbar with Integrated Main Menu Dropdown under User */}
       <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
 
       {/* Dynamic View Body (a scroll container here would break the sticky cart on the POS tab) */}
-      <main className={`flex-1 p-3 sm:p-5 md:p-6 max-w-7xl w-full mx-auto ${activeTab === 'pos' ? '' : 'overflow-y-auto'}`}>
+      <main className={`flex-1 p-3 sm:p-5 md:p-6 max-w-7xl w-full mx-auto ${isPos ? 'print:p-0' : 'overflow-y-auto'}`}>
         {activeTab === 'pos' && <POSTerminal />}
         {activeTab === 'cannabis' && <CannabisManager />}
         {activeTab === 'kratom' && <KratomManager />}
@@ -60,7 +63,7 @@ function MainApp() {
       {/* Footer at the very bottom (on small screens the POS tab leaves room for its cart bar) */}
       <footer
         className={`py-3 bg-slate-900 text-slate-300 text-center text-xs sm:text-sm font-bold flex items-center justify-center space-x-2 border-t border-slate-800 shadow-inner ${
-          activeTab === 'pos' ? 'mb-[calc(4rem+env(safe-area-inset-bottom))] lg:mb-0' : ''
+          isPos ? 'print:hidden mb-[calc(4rem+env(safe-area-inset-bottom))] lg:mb-0' : ''
         }`}
       >
         <span className="text-base">⛵</span>

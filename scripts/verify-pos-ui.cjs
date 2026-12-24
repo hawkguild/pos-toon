@@ -56,10 +56,10 @@ const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300
 <circle cx="170" cy="140" r="48" fill="#5d8a4a"/><circle cx="240" cy="175" r="55" fill="#c4713b"/></svg>`;
 
 /**
- * Logs in on a fresh browser context. `shopName`, `manyCategories`, `manyProducts` and `stockCases` edit the
+ * Logs in on a fresh browser context. `shopName`, `manyCategories`, `manyProducts`, `cartItems` and `stockCases` edit the
  * data mirrored to localStorage; product images are aborted unless `pictures` is set.
  */
-async function openPos(browser, { viewport, dark = false, shopName, pictures, manyCategories, manyProducts, stockCases }) {
+async function openPos(browser, { viewport, dark = false, shopName, pictures, manyCategories, manyProducts, cartItems, stockCases }) {
   const context = await browser.newContext({ viewport });
   context.setDefaultTimeout(10000);
   await context.route(
@@ -75,8 +75,8 @@ async function openPos(browser, { viewport, dark = false, shopName, pictures, ma
   await page.goto(url);
   const userField = page.locator('input[type="text"]');
   await userField.waitFor();
-  if (shopName !== undefined || manyCategories || manyProducts || stockCases) {
-    await page.evaluate(({ name, many, products60, stock }) => {
+  if (shopName !== undefined || manyCategories || manyProducts || cartItems || stockCases) {
+    await page.evaluate(({ name, many, products60, inCart, stock }) => {
       const edit = (key, change) => {
         const full = `THAI_MULTI_POS_2026_${key}`;
         const data = JSON.parse(localStorage.getItem(full));
@@ -91,6 +91,17 @@ async function openPos(browser, { viewport, dark = false, shopName, pictures, ma
         }
         return settings;
       });
+      if (inCart) {
+        const items = Array.from({ length: inCart }, (_, i) => {
+          const no = String(i + 1).padStart(2, '0');
+          const lot = i % 3 === 0 ? { lotNumber: `LOT-${no}` } : {}; // a second line on every third row
+          return {
+            id: `seed-${no}`, productId: `seed-${no}`, productName: `ITEM-${no}`, category: 'other',
+            price: 10, cost: 1, quantity: 1, unit: 'pcs', discount: 0, subtotal: 10, ...lot,
+          };
+        });
+        localStorage.setItem('THAI_MULTI_POS_2026_cart', JSON.stringify(items));
+      }
       if (products60) {
         edit('products', (products) =>
           Array.from({ length: 60 }, (_, i) =>
@@ -105,7 +116,7 @@ async function openPos(browser, { viewport, dark = false, shopName, pictures, ma
           )
         );
       }
-    }, { name: shopName ?? null, many: !!manyCategories, products60: !!manyProducts, stock: !!stockCases });
+    }, { name: shopName ?? null, many: !!manyCategories, products60: !!manyProducts, inCart: cartItems || 0, stock: !!stockCases });
     await page.reload();
   }
   await userField.fill(username);
@@ -694,6 +705,50 @@ async function printedPages(page, file, options) {
   return execFileSync('pdftotext', ['-layout', target, '-'], { encoding: 'utf8' }).split('\f').slice(0, -1);
 }
 
+const PAPERS = [
+  ['80x200mm', { width: '80mm', height: '200mm' }],
+  ['80x297mm', { width: '80mm', height: '297mm' }],
+  ['A4', { format: 'A4' }],
+];
+
+/** Prints the open receipt: every part exactly once, no page without content. */
+async function checkReceiptPages(page, label, items, papers = PAPERS) {
+  const codes = Array.from({ length: items }, (_, i) => String(i + 1).padStart(2, '0'));
+  const once = {
+    'net total': new RegExp(`ยอดรวมสุทธิ: +฿${items * 10}\\b`, 'g'),
+    change: new RegExp(`เงินทอน: +฿${(2000 - items * 10).toLocaleString()}\\b`, 'g'),
+    'footer note': /ขอบคุณที่อุดหนุน/g,
+    'order number': /ORD-\d+-\d+/g,
+  };
+  for (const code of codes) once[`item ${code}`] = new RegExp(`ITEM-${code}\\b`, 'g');
+  for (const [paper, options] of papers) {
+    const pages = await printedPages(page, `${label}-${paper}`, options);
+    const text = pages.join('\n');
+    const wrong = Object.entries(once)
+      .map(([name, pattern]) => [name, (text.match(pattern) || []).length])
+      .filter(([, count]) => count !== 1)
+      .map(([name, count]) => `${name} x${count}`);
+    check(`${label}: ${paper} prints every item, total, change and footer once`, wrong.length === 0, `${pages.length} pages; ${wrong.slice(0, 6).join(', ')}`);
+    check(`${label}: ${paper} has no empty page`, pages.every((p) => p.trim()) && (items > 6 || pages.length === 1), `${pages.length} pages`);
+    const split = codes.filter((code) => text.includes(`LOT-${code}`) && !pages.some((p) => p.includes(`ITEM-${code}`) && p.includes(`LOT-${code}`)));
+    check(`${label}: ${paper} splits no item across pages`, split.length === 0, split.join(', '));
+  }
+}
+
+async function checkLongReceipt(page, label, items) {
+  await checkCashSale(page, label);
+  await checkReceiptPages(page, label, items);
+  await page.getByRole('button', { name: 'ใบกำกับภาษีเต็มรูปแบบ' }).click();
+  await checkReceiptPages(page, `${label}-full-tax`, items);
+  await page.getByRole('button', { name: 'ปิดหน้าต่าง' }).click();
+
+  await moreButton(page).click();
+  await page.getByTestId('more-menu').getByRole('button', { name: 'ประวัติบิล/คืนสินค้า' }).click();
+  await page.getByTitle(/พิมพ์ซ้ำ/).first().click();
+  await receiptTitle(page).waitFor();
+  await checkReceiptPages(page, `${label}-reprint`, items, PAPERS.slice(0, 1));
+}
+
 async function checkPrint(page, label) {
   await fillCart(page);
   if (await cartBar(page).isVisible()) await cartBar(page).click();
@@ -823,6 +878,9 @@ function listCases(browser) {
         await checkShopName(page, label, shopName || 'THAI MULTI BUSINESS POS');
       });
     }
+  }
+  for (const items of [6, 16, 30]) {
+    add(`receipt-${items}`, { viewport: VIEWPORTS.desktop, cartItems: items }, (page, label) => checkLongReceipt(page, label, items));
   }
   add('mobile-header', { viewport: VIEWPORTS.mobile }, checkHeaderWindows);
   add('tablet-header', { viewport: { width: 768, height: 1024 } }, checkHeaderWindows);

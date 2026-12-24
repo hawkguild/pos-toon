@@ -65,8 +65,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 text-slate-800 shadow-2xl flex flex-col max-h-[92vh]">
+    // In print the window dissolves (contents) and the receipt is in normal flow, so a long one continues on the next page
+    <div className="print:contents fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+      <div className="print:contents bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 text-slate-800 shadow-2xl flex flex-col max-h-[92vh]">
         {/* Top Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 no-print">
           <div className="flex items-center space-x-2">
@@ -104,7 +105,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
 
         {/* Full Tax Fields if Full Tax */}
         {receiptType === 'full_tax' && (
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2 text-xs mb-2">
+          <div className="print:hidden bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2 text-xs mb-2">
             <h5 className="font-bold text-emerald-700">ข้อมูลผู้เสียภาษี (ผู้ซื้อ):</h5>
             <div className="grid grid-cols-2 gap-2">
               <input
@@ -133,7 +134,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
         )}
 
         {/* Printable Paper Voucher Layout */}
-        <div className="flex-1 overflow-y-auto bg-slate-50 text-slate-900 p-5 rounded-2xl border border-slate-200 font-sans text-xs space-y-3 printable-receipt">
+        <div className="flex-1 overflow-y-auto bg-slate-50 text-slate-900 p-5 rounded-2xl border border-slate-200 font-sans text-xs space-y-3 print:space-y-1.5 printable-receipt print:static! print:mx-0! print:overflow-visible">
           {/* Shop Info Header */}
           <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-300">
             <h2 className="font-extrabold text-sm uppercase text-slate-900 tracking-tight">
@@ -235,7 +236,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
             </div>
 
             {(order?.items || []).map((item, i) => (
-              <div key={i} className="grid grid-cols-12 text-[10px] text-slate-800">
+              <div key={i} className="print:break-inside-avoid grid grid-cols-12 text-[10px] text-slate-800">
                 <div className="col-span-6">
                   <p className="font-semibold">{item.productName}</p>
                   {item.lotNumber && (
@@ -263,7 +264,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           </div>
 
           {/* Totals Summary */}
-          <div className="space-y-1 text-[11px] text-slate-800 pt-1">
+          <div className="print:break-inside-avoid space-y-1 text-[11px] text-slate-800 pt-1">
             <div className="flex justify-between">
               <span>ราคารวม:</span>
               <span className="font-mono">฿{order.subtotal.toLocaleString()}</span>
@@ -305,7 +306,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           </div>
 
           {/* Footer Note */}
-          <div className="text-center pt-3 border-t border-dashed border-slate-300 text-[9px] text-slate-500 whitespace-pre-line">
+          <div className="print:break-inside-avoid text-center pt-3 border-t border-dashed border-slate-300 text-[9px] text-slate-500 whitespace-pre-line">
             {shopSettings.receiptFooter}
           </div>
         </div>

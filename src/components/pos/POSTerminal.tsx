@@ -501,7 +501,7 @@ export const POSTerminal: React.FC = () => {
   const isCheckoutBlocked = cart.length === 0 || (hasCannabisInCart && !ageVerified);
 
   return (
-    <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <div className="print:block max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* LEFT & CENTER: Product Catalog & Category Nav (7 Cols) */}
       <div inert={isMobileCartOpen} className={`min-w-0 print:hidden lg:col-span-7 flex flex-col gap-3 ${columnHeight}`}>
         {/* Search, barcode scanner and secondary actions */}
@@ -771,7 +771,7 @@ export const POSTerminal: React.FC = () => {
       </div>
 
       {/* RIGHT: Cart & Checkout Panel (5 Cols from lg up, a bottom sheet below).
-          Catalog, cart and bar leave the print layout: the fixed receipt repeats on every page they would fill. */}
+          Catalog, cart and bar leave the print layout, where only the receipt may take up space. */}
       {isMobileCartOpen && (
         <div
           data-testid="cart-backdrop"
