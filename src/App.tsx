@@ -17,6 +17,12 @@ import { ReportsDashboard } from './components/reports/ReportsDashboard';
 import { SettingsManager } from './components/settings/SettingsManager';
 import { LoginScreen } from './components/auth/LoginScreen';
 
+// An open window marked data-print-window is printed alone: the page behind it leaves the print layout
+const PRINT_WINDOW_ROOT =
+  'print:has-[[data-print-window]]:block print:has-[[data-print-window]]:min-h-0 print:has-[[data-print-window]]:[&>:not(main)]:hidden';
+const PRINT_WINDOW_MAIN =
+  'print:has-[[data-print-window]]:p-0 print:has-[[data-print-window]]:overflow-visible print:has-[[data-print-window]]:[&>*]:p-0 print:has-[[data-print-window]]:[&>*>:not([data-print-window])]:hidden';
+
 function MainApp() {
   const { isAuthenticated } = usePOS();
   const [activeTab, setActiveTab] = useState('pos');
@@ -40,12 +46,12 @@ function MainApp() {
   const isPos = activeTab === 'pos';
 
   return (
-    <div className={`${isPos ? 'print:block print:min-h-0' : ''} min-h-screen bg-slate-100/90 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(16,185,129,0.06),rgba(255,255,255,0))] text-slate-900 flex flex-col font-sans selection:bg-emerald-600 selection:text-white`}>
+    <div className={`${isPos ? 'print:block print:min-h-0' : PRINT_WINDOW_ROOT} min-h-screen bg-slate-100/90 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(16,185,129,0.06),rgba(255,255,255,0))] text-slate-900 flex flex-col font-sans selection:bg-emerald-600 selection:text-white`}>
       {/* Top Header Navbar with Integrated Main Menu Dropdown under User */}
       <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
 
       {/* Dynamic View Body (a scroll container here would break the sticky cart on the POS tab) */}
-      <main className={`flex-1 p-3 sm:p-5 md:p-6 max-w-7xl w-full mx-auto ${isPos ? 'print:p-0' : 'overflow-y-auto'}`}>
+      <main className={`flex-1 p-3 sm:p-5 md:p-6 max-w-7xl w-full mx-auto ${isPos ? 'print:p-0' : `overflow-y-auto ${PRINT_WINDOW_MAIN}`}`}>
         {activeTab === 'pos' && <POSTerminal />}
         {activeTab === 'cannabis' && <CannabisManager />}
         {activeTab === 'kratom' && <KratomManager />}

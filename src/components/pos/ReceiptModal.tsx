@@ -138,7 +138,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
         )}
 
         {/* Printable Paper Voucher Layout */}
-        <div className="flex-1 overflow-y-auto bg-slate-50 text-slate-900 p-5 rounded-2xl border border-slate-200 font-sans text-xs space-y-3 print:space-y-1 printable-receipt print:static! print:mx-0! print:overflow-visible">
+        <div className="flex-1 overflow-y-auto bg-slate-50 text-slate-900 p-5 rounded-2xl border border-slate-200 font-sans text-xs space-y-3 print:space-y-1 printable-receipt print:static! print:mx-0! print:box-decoration-clone print:overflow-visible">
           {/* Shop Info Header */}
           <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-300">
             <h2 className="font-extrabold text-sm uppercase text-slate-900 tracking-tight">

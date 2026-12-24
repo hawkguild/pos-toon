@@ -440,7 +440,7 @@ export const SupplierManager: React.FC = () => {
 
       {/* Printable Traceability Audit Report Modal */}
       {showPrintReportModal && selectedSupplier && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div data-print-window className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl border border-slate-200 p-6 max-w-2xl w-full text-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-start pb-3 border-b border-slate-200">
               <div>

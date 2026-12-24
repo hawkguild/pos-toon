@@ -713,6 +713,106 @@ const PAPERS = [
   ['A4', { format: 'A4' }],
 ];
 
+/** A page starts with 9pt of padding, but an emoji may rise 2pt above its line. */
+const TOP_GAP = 6;
+
+/** Renders one PDF page at 1 pixel per point: the first row with ink, and the share of white pixels. */
+function renderedPage(file, number) {
+  const image = execFileSync('pdftoppm', ['-gray', '-r', '72', '-f', `${number}`, '-l', `${number}`, path.join(outDir, `${file}.pdf`)], { maxBuffer: 1e8 });
+  const [head, width] = image.subarray(0, 40).toString('latin1').match(/^P5\s+(\d+)\s+\d+\s+255\s/);
+  const pixels = image.subarray(head.length);
+  return {
+    top: Math.floor(pixels.findIndex((v) => v < 200) / Number(width)),
+    white: pixels.reduce((sum, v) => sum + (v > 240 ? 1 : 0), 0) / pixels.length,
+  };
+}
+
+/** In dark mode the paper is still white: all printed text needs a contrast of 7:1 on its own background. */
+async function checkDarkPrint(page, label) {
+  await page.emulateMedia({ media: 'print' });
+  await page.waitForTimeout(300);
+  const pale = await page.locator('.printable-receipt').evaluate((root) => {
+    const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const paint = (colors) => { // resolves any colour syntax, painted on white paper
+      canvas.fillStyle = '#fff';
+      canvas.fillRect(0, 0, 1, 1);
+      for (const color of colors) { canvas.fillStyle = color; canvas.fillRect(0, 0, 1, 1); }
+      const [red, green, blue] = [...canvas.getImageData(0, 0, 1, 1).data].map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const found = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const text = walker.currentNode.textContent.trim();
+      const element = walker.currentNode.parentElement;
+      if (!text || !element.getClientRects().length) continue;
+      const backgrounds = [];
+      for (let el = element; ; el = el.parentElement) {
+        backgrounds.unshift(getComputedStyle(el).backgroundColor);
+        if (el === root) break;
+      }
+      const back = paint(backgrounds);
+      const front = paint([...backgrounds, getComputedStyle(element).color]);
+      const contrast = (Math.max(back, front) + 0.05) / (Math.min(back, front) + 0.05);
+      if (contrast < 7 || back < 0.8) found.push(`${text.slice(0, 20)} ${contrast.toFixed(1)}`);
+    }
+    return found;
+  });
+  await page.emulateMedia({ media: null });
+  await printedPages(page, `${label}-dark`, PAPERS[0][1]);
+  const { white } = renderedPage(`${label}-dark`, 1);
+  check(`${label}: dark mode prints on white paper`, white > 0.8, `${Math.round(white * 100)}% white`);
+  check(`${label}: dark mode prints dark text on white`, pale.length === 0, `${pale.length} pale: ${pale.slice(0, 4).join(', ')}`);
+}
+
+async function openTab(page, name) {
+  await page.locator('header button').filter({ hasText: 'ผู้ดูแลระบบ' }).first().click();
+  await page.locator('header').getByRole('button', { name }).last().click();
+}
+
+async function checkDailySlip(page, label) {
+  await checkCashSale(page, label);
+  await page.getByRole('button', { name: 'ปิดหน้าต่าง' }).click();
+  await openTab(page, /รายงาน & บัญชี/);
+  await page.getByRole('button', { name: 'พิมพ์สลิปสรุปยอดขาย' }).first().click();
+  await page.locator('.printable-receipt').waitFor();
+  for (const [paper, options] of [...PAPERS, ['80x100mm', { width: '80mm', height: '100mm' }]]) {
+    const file = `${label}-${paper}`;
+    const pages = await printedPages(page, file, options);
+    const text = pages.join('\n');
+    const wrong = Object.entries({
+      title: /DAILY SALES SUMMARY REPORT/g,
+      'net profit': /กำไรประมาณการสุทธิ/g,
+      'last line': /AI Studio Multi-Business POS Accounting/g,
+    }).map(([name, pattern]) => [name, (text.match(pattern) || []).length]).filter(([, count]) => count !== 1);
+    check(`${label}: ${paper} prints the slip once, to its last line`, wrong.length === 0, `${pages.length} pages; ${wrong.map(([n, c]) => `${n} x${c}`).join(', ')}`);
+    check(`${label}: ${paper} has no empty page`, pages.every((p) => p.trim()) && (paper !== 'A4' || pages.length === 1), `${pages.length} pages`);
+    const lonely = pages.filter((p) => /^\[ .* \]$/.test(p.trim().split('\n').pop().trim()));
+    check(`${label}: ${paper} leaves no heading alone at the end of a page`, lonely.length === 0);
+    if (pages.length > 1) {
+      const gap = renderedPage(file, 2).top;
+      check(`${label}: ${paper} page 2 keeps a top gap`, gap >= TOP_GAP, `${gap}pt`);
+    }
+  }
+}
+
+/** These windows have never printed their content; they must at least not waste more paper than before the redesign. */
+async function checkOtherPrints(page, label) {
+  await openTab(page, /กัญชา \(Compliance\)/);
+  await page.locator('main button').filter({ hasText: /รายงาน/ }).first().click();
+  await page.getByText('พิมพ์รายงานส่งกรมฯ').waitFor();
+  await checkDarkPrint(page, `${label}-cannabis`);
+  await openTab(page, /ซัพพลายเออร์/);
+  await page.getByRole('button', { name: 'พิมพ์รายงาน Traceability' }).click();
+  let pages = await printedPages(page, `${label}-suppliers`, PAPERS[0][1]);
+  check(`${label}: suppliers window takes at most 3 pages`, pages.length <= 3, `${pages.length} pages`);
+  await page.getByRole('button', { name: 'ปิดหน้าต่าง' }).click();
+  await openTab(page, /แหล่งที่มาวัตถุดิบ/);
+  await page.getByTitle(/พิมพ์เอกสารรับรองย้อนกลับ/).first().click();
+  pages = await printedPages(page, `${label}-traceability`, PAPERS[0][1]);
+  check(`${label}: traceability window takes at most 3 pages`, pages.length <= 3, `${pages.length} pages`);
+}
+
 /** Prints the open receipt: every part exactly once, no page without content. */
 async function checkReceiptPages(page, label, items, papers = PAPERS) {
   const codes = Array.from({ length: items }, (_, i) => String(i + 1).padStart(2, '0'));
@@ -733,16 +833,22 @@ async function checkReceiptPages(page, label, items, papers = PAPERS) {
       .map(([name, count]) => `${name} x${count}`);
     check(`${label}: ${paper} prints every item, total, change and footer once`, wrong.length === 0, `${pages.length} pages; ${wrong.slice(0, 6).join(', ')}`);
     check(`${label}: ${paper} has no empty page`, pages.every((p) => p.trim()) && (items > 6 || pages.length === 1), `${pages.length} pages`);
+    if (pages.length > 1) {
+      const gap = renderedPage(`${label}-${paper}`, 2).top;
+      check(`${label}: ${paper} page 2 keeps a top gap`, gap >= TOP_GAP, `${gap}pt`);
+    }
     const split = codes.filter((code) => text.includes(`LOT-${code}`) && !pages.some((p) => p.includes(`ITEM-${code}`) && p.includes(`LOT-${code}`)));
     check(`${label}: ${paper} splits no item across pages`, split.length === 0, split.join(', '));
   }
 }
 
-async function checkLongReceipt(page, label, items) {
+async function checkLongReceipt(page, label, items, dark) {
   await checkCashSale(page, label);
   await checkReceiptPages(page, label, items);
+  if (dark) await checkDarkPrint(page, label);
   await page.getByRole('button', { name: 'ใบกำกับภาษีเต็มรูปแบบ' }).click();
   await checkReceiptPages(page, `${label}-full-tax`, items);
+  if (dark) await checkDarkPrint(page, `${label}-full-tax`);
   await page.getByRole('button', { name: 'ปิดหน้าต่าง' }).click();
 
   await moreButton(page).click();
@@ -750,6 +856,7 @@ async function checkLongReceipt(page, label, items) {
   await page.getByTitle(/พิมพ์ซ้ำ/).first().click();
   await receiptTitle(page).waitFor();
   await checkReceiptPages(page, `${label}-reprint`, items, PAPERS.slice(0, 1));
+  if (dark) await checkDarkPrint(page, `${label}-reprint`);
 }
 
 /** "รับเงินมา" is shown for a cash-only sale, not for other methods or a split one. */
@@ -910,9 +1017,15 @@ function listCases(browser) {
     }
   }
   for (const items of [6, 16, 30]) {
-    add(`receipt-${items}`, { viewport: VIEWPORTS.desktop, cartItems: items }, (page, label) => checkLongReceipt(page, label, items));
+    add(`receipt-${items}`, { viewport: VIEWPORTS.desktop, cartItems: items, dark: items === 16 }, (page, label) => checkLongReceipt(page, label, items, items === 16));
   }
   add('cash-received', { viewport: VIEWPORTS.desktop }, checkCashReceived);
+  add('daily-slip', { viewport: VIEWPORTS.desktop, cartItems: 6 }, checkDailySlip);
+  add('daily-slip-dark', { viewport: VIEWPORTS.desktop, cartItems: 6, dark: true }, async (page, label) => {
+    await checkDailySlip(page, label);
+    await checkDarkPrint(page, label);
+  });
+  add('other-prints', { viewport: VIEWPORTS.desktop, dark: true }, checkOtherPrints);
   add('mobile-header', { viewport: VIEWPORTS.mobile }, checkHeaderWindows);
   add('tablet-header', { viewport: { width: 768, height: 1024 } }, checkHeaderWindows);
   return cases;
