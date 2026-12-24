@@ -134,11 +134,14 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
         >
           <Store className="w-5 h-5 text-white" />
         </button>
-        <h1
-          className="flex-1 min-w-0 truncate font-bold text-base sm:text-lg text-slate-900"
-          title={shopSettings.shopName || 'THAI MULTI BUSINESS POS'}
-        >
-          {shopSettings.shopName || 'THAI MULTI BUSINESS POS'}
+        <h1 className="flex-1 min-w-0 flex font-bold text-base sm:text-lg text-slate-900">
+          <button
+            onClick={() => setActiveTab('pos')}
+            className={`h-10 max-w-full truncate rounded-lg text-left cursor-pointer ${focusRing}`}
+            title={shopSettings.shopName || 'THAI MULTI BUSINESS POS'}
+          >
+            {shopSettings.shopName || 'THAI MULTI BUSINESS POS'}
+          </button>
         </h1>
 
         {/* Cloud status (dot only on small screens) */}
@@ -325,7 +328,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
                     setShowUserDropdown(false);
                     logout();
                   }}
-                  className={`${menuRow} text-rose-600 hover:bg-slate-100`}
+                  className={`${menuRow} text-rose-800 hover:bg-slate-100`}
                 >
                   <LogOut className="w-4 h-4" />
                   <span>ออกจากระบบ</span>

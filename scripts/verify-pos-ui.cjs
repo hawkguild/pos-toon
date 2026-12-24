@@ -98,7 +98,13 @@ async function checkUserMenu(page, label) {
     !!box && box.x >= 0 && box.x + box.width <= width && box.y + box.height <= height,
     box ? JSON.stringify(box) : 'menu not found'
   );
-  check(`${label}: sound switch is in the user menu`, (await menu.getByRole('switch').count()) === 1);
+  const sound = menu.getByRole('switch');
+  check(`${label}: sound switch is in the user menu`, (await sound.count()) === 1);
+  const before = await sound.getAttribute('aria-checked');
+  await sound.click();
+  const after = await sound.getAttribute('aria-checked');
+  check(`${label}: sound switch toggles`, !!before && !!after && before !== after, `${before} -> ${after}`);
+  await sound.click(); // restore
   await page.waitForTimeout(300); // let the chevron and fade-in settle
   await shot(page, `${label}-menu`);
   await page.mouse.click(5, height - 5); // click outside closes the menu
@@ -114,6 +120,23 @@ async function checkInfoModal(page, label) {
   await page.getByRole('button', { name: 'รับทราบและเข้าใจ' }).click();
 }
 
+async function checkShopName(page, label, expected) {
+  const title = page.locator('header h1');
+  const text = (await title.textContent()).trim();
+  check(`${label}: shows the shop name`, text === expected.trim(), `got "${text}"`);
+  const { height } = await title.boundingBox();
+  check(`${label}: shop name is one line`, height <= 44, `height ${height}`);
+}
+
+async function checkNameGoesHome(page, label) {
+  await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
+  await page.getByTestId('user-menu').getByRole('button', { name: /คลังสินค้า \(Stock\)/ }).click();
+  await page.locator('header h1').click();
+  const current = await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).innerText();
+  const home = await page.getByPlaceholder(/ค้นหาชื่อสินค้า/).count();
+  check(`${label}: clicking the shop name goes to POS`, home === 1, current);
+}
+
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
@@ -126,6 +149,7 @@ async function checkInfoModal(page, label) {
         await checkLayout(page, label);
         await checkUserMenu(page, label);
         await checkInfoModal(page, label);
+        await checkNameGoesHome(page, label);
         await context.close();
       }
 
@@ -138,6 +162,7 @@ async function checkInfoModal(page, label) {
         const { context, page } = await openPos(browser, { viewport, shopName });
         await shot(page, label);
         await checkLayout(page, label);
+        await checkShopName(page, label, shopName || 'THAI MULTI BUSINESS POS');
         await context.close();
       }
     }
