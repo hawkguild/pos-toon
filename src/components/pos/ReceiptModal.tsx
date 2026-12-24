@@ -23,6 +23,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
   const [taxPayerId, setTaxPayerId] = useState('0105550001234');
   const [taxPayerAddress, setTaxPayerAddress] = useState('กรุงเทพมหานคร');
 
+  // Not stored on the order: a cash sale keeps its net amount and the change (a split payment has no change)
+  const cashPayment = (order.paymentMethods || []).find((p) => p.method === 'cash' && typeof p.change === 'number');
+  const cashReceived = cashPayment ? Math.round((cashPayment.amount + cashPayment.change!) * 100) / 100 : null;
+
   const handlePrint = () => {
     try {
       window.print();
@@ -134,7 +138,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
         )}
 
         {/* Printable Paper Voucher Layout */}
-        <div className="flex-1 overflow-y-auto bg-slate-50 text-slate-900 p-5 rounded-2xl border border-slate-200 font-sans text-xs space-y-3 print:space-y-1.5 printable-receipt print:static! print:mx-0! print:overflow-visible">
+        <div className="flex-1 overflow-y-auto bg-slate-50 text-slate-900 p-5 rounded-2xl border border-slate-200 font-sans text-xs space-y-3 print:space-y-1 printable-receipt print:static! print:mx-0! print:overflow-visible">
           {/* Shop Info Header */}
           <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-300">
             <h2 className="font-extrabold text-sm uppercase text-slate-900 tracking-tight">
@@ -294,6 +298,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
                   <span className="font-mono font-bold">฿{p.amount.toLocaleString()}</span>
                 </div>
               ))}
+              {cashReceived !== null && (
+                <div className="flex justify-between font-bold text-slate-900 pt-0.5">
+                  <span>รับเงินมา:</span>
+                  <span className="font-mono">฿{cashReceived.toLocaleString()}</span>
+                </div>
+              )}
               {order.paymentMethods.find((p) => p.change) && (
                 <div className="flex justify-between font-bold text-slate-900 pt-0.5">
                   <span>เงินทอน:</span>
@@ -306,7 +316,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
           </div>
 
           {/* Footer Note */}
-          <div className="print:break-inside-avoid text-center pt-3 border-t border-dashed border-slate-300 text-[9px] text-slate-500 whitespace-pre-line">
+          <div className="print:break-inside-avoid text-center pt-3 print:pt-1.5 border-t border-dashed border-slate-300 text-[9px] text-slate-500 whitespace-pre-line">
             {shopSettings.receiptFooter}
           </div>
         </div>

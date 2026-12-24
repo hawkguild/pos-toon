@@ -469,6 +469,8 @@ async function checkCashSale(page, label) {
   await receipt.waitFor({ timeout: 3000 });
   const text = await receipt.innerText();
   check(`${label}: cash sale reaches the receipt`, text.includes(total.replace('฿', '')), `no ${total} in the receipt`);
+  check(`${label}: receipt shows the cash received above the change`,
+    new RegExp(`รับเงินมา:\\s*฿2,000\\s*เงินทอน:\\s*฿${change.toLocaleString()}\\b`).test(text));
   check(`${label}: the sale empties the cart`, (await cartCount(page)) === 0);
   return receipt;
 }
@@ -717,6 +719,7 @@ async function checkReceiptPages(page, label, items, papers = PAPERS) {
   const once = {
     'net total': new RegExp(`ยอดรวมสุทธิ: +฿${items * 10}\\b`, 'g'),
     change: new RegExp(`เงินทอน: +฿${(2000 - items * 10).toLocaleString()}\\b`, 'g'),
+    'cash received': /รับเงินมา: +฿2,000\b/g,
     'footer note': /ขอบคุณที่อุดหนุน/g,
     'order number': /ORD-\d+-\d+/g,
   };
@@ -749,6 +752,33 @@ async function checkLongReceipt(page, label, items) {
   await checkReceiptPages(page, `${label}-reprint`, items, PAPERS.slice(0, 1));
 }
 
+/** "รับเงินมา" is shown for a cash-only sale, not for other methods or a split one. */
+async function checkCashReceived(page, label) {
+  const sales = [
+    ['exact cash', /^เงินสด/, '฿85'],
+    ['PromptPay', /^พร้อมเพย์/, null],
+    ['transfer', /^โอนเงิน/, null],
+    ['card', /^บัตรเครดิต/, null],
+    ['split', /^แบ่งชำระ/, null],
+  ];
+  for (const [name, method, received] of sales) {
+    await card(page, 'FOD-001').click();
+    await checkoutButton(page).click();
+    await settle(page);
+    await page.locator('.fixed', { has: paymentTitle(page) }).getByRole('button', { name: method }).click();
+    await page.getByRole('button', { name: /ยืนยันการชำระเงิน/ }).click();
+    const receipt = page.locator('.printable-receipt');
+    await receipt.waitFor();
+    for (const type of ['ใบเสร็จรับเงินอย่างย่อ', 'ใบกำกับภาษีเต็มรูปแบบ']) {
+      await page.getByRole('button', { name: type }).click();
+      const line = (await receipt.innerText()).match(/รับเงินมา:\s*(\S+)/);
+      check(`${label}: ${name}, ${type}: ${received ? `cash received ${received}` : 'no cash received line'}`,
+        (line ? line[1] : null) === received, `got ${line && line[1]}`);
+    }
+    await page.getByRole('button', { name: 'ปิดหน้าต่าง' }).click();
+  }
+}
+
 async function checkPrint(page, label) {
   await fillCart(page);
   if (await cartBar(page).isVisible()) await cartBar(page).click();
@@ -761,7 +791,7 @@ async function checkPrint(page, label) {
     const text = pages.join('');
     const copies = text.split(orderNo).length - 1;
     check(`${label}: ${paper} print is one receipt on one page`, pages.length === 1 && copies === 1, `${pages.length} pages, ${copies} receipts`);
-    const missing = ['KT-20260810-001', 'RAW', 'KD Koh Tao', total.slice(1), '1,375'].filter((t) => !text.includes(t));
+    const missing = ['KT-20260810-001', 'RAW', 'KD Koh Tao', total.slice(1), '2,000', '1,375'].filter((t) => !text.includes(t));
     check(`${label}: ${paper} print has the items, total and change`, missing.length === 0, `missing ${missing.join(', ')}`);
   }
 }
@@ -882,6 +912,7 @@ function listCases(browser) {
   for (const items of [6, 16, 30]) {
     add(`receipt-${items}`, { viewport: VIEWPORTS.desktop, cartItems: items }, (page, label) => checkLongReceipt(page, label, items));
   }
+  add('cash-received', { viewport: VIEWPORTS.desktop }, checkCashReceived);
   add('mobile-header', { viewport: VIEWPORTS.mobile }, checkHeaderWindows);
   add('tablet-header', { viewport: { width: 768, height: 1024 } }, checkHeaderWindows);
   return cases;
