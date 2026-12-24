@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { User, UserRole } from '../../types';
 import { ManagerAuthModal } from '../common/ManagerAuthModal';
+import { UserAvatar } from '../common/UserAvatar';
 import {
   Users,
   UserPlus,
@@ -368,7 +369,7 @@ export const UserManager: React.FC = () => {
                     <tr key={u.id} className="hover:bg-slate-50 transition">
                       <td className="p-4">
                         <div className="flex items-center space-x-3">
-                          <img
+                          <UserAvatar
                             src={
                               u.avatar ||
                               'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
@@ -695,7 +696,7 @@ export const UserManager: React.FC = () => {
 
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
               <div className="flex items-center space-x-3">
-                <img
+                <UserAvatar
                   src={
                     userToDelete.avatar ||
                     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'

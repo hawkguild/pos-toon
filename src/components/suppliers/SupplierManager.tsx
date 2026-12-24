@@ -440,9 +440,9 @@ export const SupplierManager: React.FC = () => {
 
       {/* Printable Traceability Audit Report Modal */}
       {showPrintReportModal && selectedSupplier && (
-        <div data-print-window className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 max-w-2xl w-full text-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-start pb-3 border-b border-slate-200">
+        <div data-print-window className="print:contents fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="print:contents bg-white rounded-3xl border border-slate-200 p-6 max-w-2xl w-full text-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="no-print flex justify-between items-start pb-3 border-b border-slate-200">
               <div>
                 <span className="text-[10px] font-mono font-bold text-teal-800 bg-teal-100 px-2 py-0.5 rounded border border-teal-200">
                   OFFICIAL COMPLIANCE AUDIT REPORT
@@ -460,7 +460,7 @@ export const SupplierManager: React.FC = () => {
             </div>
 
             {/* Print Document Payload */}
-            <div className="bg-slate-50 p-5 rounded-2xl border border-slate-300 font-sans space-y-4 text-xs text-slate-900">
+            <div className="printable-document bg-slate-50 p-5 rounded-2xl border border-slate-300 font-sans space-y-4 text-xs text-slate-900">
               <div className="text-center border-b border-slate-300 pb-3 space-y-1">
                 <h4 className="font-extrabold text-base">THAI MULTI BUSINESS CENTER</h4>
                 <p className="text-[11px] text-slate-600">
@@ -498,11 +498,11 @@ export const SupplierManager: React.FC = () => {
                   <tbody>
                     {linkedLots.map((l) => (
                       <tr key={l.id} className="border-b border-slate-200">
-                        <td className="p-1.5 font-mono font-bold border border-slate-300">{l.lotNumber}</td>
-                        <td className="p-1.5 border border-slate-300">{l.strain}</td>
-                        <td className="p-1.5 font-mono border border-slate-300">{l.coaNumber}</td>
-                        <td className="p-1.5 font-mono border border-slate-300">{l.initialWeightGrams}</td>
-                        <td className="p-1.5 font-mono font-bold text-teal-800 border border-slate-300">
+                        <td data-label="Lot No." className="p-1.5 font-mono font-bold border border-slate-300">{l.lotNumber}</td>
+                        <td data-label="สายพันธุ์/สินค้า" className="p-1.5 border border-slate-300">{l.strain}</td>
+                        <td data-label="COA No." className="p-1.5 font-mono border border-slate-300">{l.coaNumber}</td>
+                        <td data-label="รับเข้า (g)" className="p-1.5 font-mono border border-slate-300">{l.initialWeightGrams}</td>
+                        <td data-label="คงเหลือ (g)" className="p-1.5 font-mono font-bold text-teal-800 border border-slate-300">
                           {l.remainingWeightGrams}
                         </td>
                       </tr>
@@ -511,13 +511,13 @@ export const SupplierManager: React.FC = () => {
                 </table>
               </div>
 
-              <div className="pt-4 border-t border-slate-300 flex justify-between text-[10px] text-slate-500 font-mono">
+              <div className="print:break-inside-avoid pt-4 border-t border-slate-300 flex print:max-sm:flex-col print:max-sm:gap-4 justify-between text-[10px] text-slate-500 font-mono">
                 <span>ลงชื่อพนักงานผู้รับรอง: ............................................</span>
                 <span>ตราประทับสถานประกอบการ</span>
               </div>
             </div>
 
-            <div className="flex justify-end space-x-2 pt-2">
+            <div className="no-print flex justify-end space-x-2 pt-2">
               <button
                 onClick={() => setShowPrintReportModal(false)}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition"

@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { usePOS } from '../context/POSContext';
 import { useTheme } from '../context/ThemeContext';
 import { ThemeSelectorModal } from './common/ThemeSelectorModal';
+import { UserAvatar } from './common/UserAvatar';
 import {
   Store,
   ShieldAlert,
@@ -177,9 +178,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
             aria-label={`เมนูผู้ใช้: ${currentUser.name}`}
             aria-expanded={showUserDropdown}
           >
-            <img
+            <UserAvatar
               src={currentUser.avatar}
-              alt=""
               className="w-8 h-8 rounded-lg object-cover bg-slate-200"
             />
             <span className="hidden md:block max-w-40">
@@ -199,9 +199,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
               className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 text-slate-800 animate-fadeIn"
             >
               <div className="flex items-center gap-3 px-3 pt-2 pb-3 border-b border-slate-100">
-                <img
+                <UserAvatar
                   src={currentUser.avatar}
-                  alt=""
                   className="w-10 h-10 rounded-xl object-cover bg-slate-200"
                 />
                 <div className="min-w-0">
@@ -263,7 +262,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
                         currentUser.id === u.id ? 'border-emerald-600 ring-1 ring-emerald-600' : 'border-slate-200'
                       }`}
                     >
-                      <img src={u.avatar} alt="" className="w-6 h-6 shrink-0 rounded-full object-cover bg-slate-200" />
+                      <UserAvatar src={u.avatar} className="w-6 h-6 shrink-0 rounded-full object-cover bg-slate-200" />
                       <span className="min-w-0">
                         <span className="block truncate text-xs font-medium text-slate-800">{u.name}</span>
                         <span className="block text-xs text-slate-500 capitalize">{u.role}</span>

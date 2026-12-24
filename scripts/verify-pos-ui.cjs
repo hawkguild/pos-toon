@@ -1,12 +1,12 @@
-// UI checks for the POS screen (needs a running dev server, Playwright and poppler's pdftotext).
-// Usage: node scripts/verify-pos-ui.cjs <url> <outDir>
+// UI checks for the POS screen (needs a running dev server, Playwright and poppler's pdftotext and pdftoppm).
+// Usage: node scripts/verify-pos-ui.cjs <url> <outDir> [pattern for the case names]
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { AsyncLocalStorage } = require('async_hooks');
 const { chromium } = require('playwright');
 
-const [url, outDir] = process.argv.slice(2);
+const [url, outDir, only = ''] = process.argv.slice(2);
 if (!url || !outDir) {
   console.error('Usage: node scripts/verify-pos-ui.cjs <url> <outDir>');
   process.exit(2);
@@ -731,7 +731,7 @@ function renderedPage(file, number) {
 async function checkDarkPrint(page, label) {
   await page.emulateMedia({ media: 'print' });
   await page.waitForTimeout(300);
-  const pale = await page.locator('.printable-receipt').evaluate((root) => {
+  const pale = await page.locator('.printable-receipt, .printable-document').evaluate((root) => {
     const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     const paint = (colors) => { // resolves any colour syntax, painted on white paper
       canvas.fillStyle = '#fff';
@@ -796,21 +796,168 @@ async function checkDailySlip(page, label) {
   }
 }
 
-/** These windows have never printed their content; they must at least not waste more paper than before the redesign. */
+/** A document prints complete on receipt paper and A4, without its buttons and without empty pages. */
+async function checkDocument(page, label, expected) {
+  for (const [paper, options] of PAPERS) {
+    const pages = await printedPages(page, `${label}-${paper}`, options);
+    // -raw keeps the lines of a table cell together; a line end may drop a hyphen
+    const bare = (value) => value.replace(/[\s-]+/g, '');
+    const text = bare(execFileSync('pdftotext', ['-raw', path.join(outDir, `${label}-${paper}.pdf`), '-'], { encoding: 'utf8' }));
+    const missing = expected.filter((part) => !text.includes(bare(part)));
+    check(`${label}: ${paper} prints the whole document`, missing.length === 0, `missing ${missing.join(', ')}`);
+    check(`${label}: ${paper} has no empty page`, pages.length > 0 && pages.every((p) => p.trim()), `${pages.length} pages`);
+    check(`${label}: ${paper} leaves the buttons out`, !/สั่งพิมพ์|พิมพ์รายงาน|พิมพ์เอกสาร|ปิดหน้าต่าง/.test(text));
+  }
+  const { width, height } = page.viewportSize();
+  await page.emulateMedia({ media: 'print' });
+  for (const paperWidth of [302, 794]) {
+    await page.setViewportSize({ width: paperWidth, height: 755 });
+    const outside = await page.evaluate((limit) => {
+      const found = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.textContent.trim() || getComputedStyle(node.parentElement).visibility !== 'visible') continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if ([...range.getClientRects()].some((box) => box.right > limit + 0.5 || box.left < -0.5)) found.push(node.textContent.trim().slice(0, 20));
+      }
+      return found;
+    }, paperWidth);
+    check(`${label}: no text is cut at the edge of ${paperWidth}px paper`, outside.length === 0, outside.slice(0, 5).join(', '));
+  }
+  await page.setViewportSize({ width, height });
+  await page.emulateMedia({ media: null });
+}
+
 async function checkOtherPrints(page, label) {
   await openTab(page, /กัญชา \(Compliance\)/);
   await page.locator('main button').filter({ hasText: /รายงาน/ }).first().click();
   await page.getByText('พิมพ์รายงานส่งกรมฯ').waitFor();
+  const cells = await page.locator('main table tbody tr').last().locator('td').allInnerTexts();
+  await checkDocument(page, `${label}-cannabis`, ['แบบรายงานการรับ', ...cells, 'ผู้รับผิดชอบ']);
   await checkDarkPrint(page, `${label}-cannabis`);
   await openTab(page, /ซัพพลายเออร์/);
   await page.getByRole('button', { name: 'พิมพ์รายงาน Traceability' }).click();
-  let pages = await printedPages(page, `${label}-suppliers`, PAPERS[0][1]);
-  check(`${label}: suppliers window takes at most 3 pages`, pages.length <= 3, `${pages.length} pages`);
+  const lot = await page.locator('.fixed table tbody tr').last().locator('td').allInnerTexts();
+  check(`${label}: suppliers window has lots to print`, lot.length === 5);
+  await checkDocument(page, `${label}-suppliers`, ['THAI MULTI BUSINESS CENTER', ...lot, 'ตราประทับสถานประกอบการ']);
+  await checkDarkPrint(page, `${label}-suppliers`);
   await page.getByRole('button', { name: 'ปิดหน้าต่าง' }).click();
   await openTab(page, /แหล่งที่มาวัตถุดิบ/);
   await page.getByTitle(/พิมพ์เอกสารรับรองย้อนกลับ/).first().click();
-  pages = await printedPages(page, `${label}-traceability`, PAPERS[0][1]);
-  check(`${label}: traceability window takes at most 3 pages`, pages.length <= 3, `${pages.length} pages`);
+  await checkDocument(page, `${label}-traceability`, ['CERTIFICATE OF RAW MATERIAL ORIGIN', 'SCAN TO VERIFY ORIGIN', 'คำรับรองความถูกต้อง', 'ลงนามผู้ดูแลแหล่งปลูก']);
+  await checkDarkPrint(page, `${label}-traceability`);
+}
+
+/** Ctrl+P with nothing to print open: one page that says what to do. */
+async function checkNothingToPrint(page, label) {
+  for (const tab of ['POS', /รายงาน & บัญชี/]) {
+    if (tab !== 'POS') await openTab(page, tab);
+    for (const [paper, options] of PAPERS) {
+      const pages = await printedPages(page, `${label}-${paper}`, options);
+      check(`${label}: ${tab} ${paper} is one page with a hint`, pages.length === 1 && /ก่อนสั่งพิมพ์/.test(pages[0]), `${pages.length} pages`);
+    }
+  }
+}
+
+/** The print button opens the print dialog once, and no second window. */
+async function checkPrintButton(page, label) {
+  await card(page, 'FOD-001').click();
+  await checkCashSale(page, label);
+  await page.evaluate(() => {
+    window.calls = [];
+    window.print = () => window.calls.push('print');
+    window.open = () => { window.calls.push('open'); return null; };
+  });
+  await page.getByRole('button', { name: /^พิมพ์/ }).click();
+  const calls = await page.evaluate(() => window.calls);
+  check(`${label}: one print dialog and no second window`, calls.join() === 'print', calls.join());
+}
+
+/** Text or buttons wider than their box, inside `locator`. */
+const overflowing = (locator) => locator.evaluate((root) => [root, ...root.querySelectorAll('*')]
+  .filter((el) => el.clientWidth && el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).position !== 'absolute')
+  .map((el) => `${el.tagName} ${el.textContent.trim().slice(0, 20)}`));
+
+async function checkPaymentWindow(page, label) {
+  await card(page, 'FOD-001').click();
+  await cartBar(page).click();
+  await settle(page);
+  await checkoutButton(page).click();
+  const payment = page.locator('.fixed', { has: paymentTitle(page) });
+  await payment.waitFor();
+  const portrait = page.viewportSize().height > 700;
+  if (portrait) {
+    const change = await payment.getByText(/^เงินทอน/).boundingBox();
+    const confirm = await payment.getByRole('button', { name: /ยืนยันการชำระเงิน/ }).boundingBox();
+    check(`${label}: cash received and change show without scrolling`, change.y + change.height <= confirm.y, JSON.stringify({ change, confirm }));
+  }
+  for (const method of [/^เงินสด/, /^พร้อมเพย์/, /^โอนเงิน/, /^บัตรเครดิต/, /^แบ่งชำระ/]) {
+    const button = payment.getByRole('button', { name: method });
+    await button.click();
+    const { width, height } = await button.boundingBox();
+    check(`${label}: ${method.source.slice(1)} button is easy to tap`, width >= 80 && height >= 44, `${width}x${height}`);
+    const wide = await overflowing(payment);
+    check(`${label}: ${method.source.slice(1)} fits the window`, wide.length === 0, wide.join(', '));
+    for (const name of [/ยืนยันการชำระเงิน/, /^ยกเลิก/]) {
+      check(`${label}: ${method.source.slice(1)} keeps ${name.source} on screen`, await isReachable(payment.getByRole('button', { name })));
+    }
+  }
+  await payment.getByRole('button', { name: /^เงินสด/ }).click();
+  await shot(page, label);
+}
+
+async function checkWeightPicker(page, label) {
+  await card(page, 'CNB-001').click();
+  const add = page.getByRole('button', { name: /^เพิ่มลงตะกร้า/ });
+  await add.waitFor();
+  check(`${label}: the add button is on screen`, await isReachable(add));
+  await page.locator('.fixed input[type="number"]').fill('2');
+  check(`${label}: the weight can be typed with the add button on screen`, await isReachable(add));
+  await shot(page, label);
+}
+
+/** Pictures do not load in this case. */
+async function checkAvatars(page, label) {
+  const broken = () => page.locator('img').evaluateAll((images) => images.filter((i) => i.src.includes('unsplash') && i.complete && !i.naturalWidth && i.getClientRects().length).length);
+  await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
+  await settle(page);
+  await shot(page, label);
+  check(`${label}: header shows no broken picture`, (await broken()) === 0, `${await broken()}`);
+  await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
+  await openTab(page, /ผู้ใช้งาน|จัดการผู้ใช้|พนักงาน/);
+  await page.locator('main table').waitFor();
+  await settle(page);
+  check(`${label}: user list shows no broken picture`, (await broken()) === 0, `${await broken()}`);
+}
+
+/** Removing by keyboard must leave the focus somewhere useful, not on the page body. */
+async function checkRemoveFocus(page, label) {
+  const mobile = await cartBar(page).isVisible();
+  for (const code of ['FOD-001', 'FOD-003', 'FOD-004']) await card(page, code).click();
+  if (mobile) { await cartBar(page).click(); await settle(page); }
+  const removes = cartPanel(page).getByRole('button', { name: /^ลบ / });
+  const names = await removes.evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+  const focused = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.placeholder || document.activeElement.tagName);
+  await removes.nth(1).press('Enter');
+  check(`${label}: removing an item focuses the next one`, (await focused()) === names[2], await focused());
+  await removes.nth(1).press('Enter');
+  check(`${label}: removing the last item focuses the one before`, (await focused()) === names[0], await focused());
+  await cartPanel(page).getByRole('button', { name: /^ลดจำนวน/ }).press('Enter');
+  const empty = mobile ? 'ปิดตะกร้า' : 'สแกน Barcode';
+  check(`${label}: emptying the cart with - focuses ${empty}`, (await focused()).includes(empty), await focused());
+  if (mobile) await page.keyboard.press('Escape');
+  await card(page, 'FOD-001').click();
+  if (mobile) { await cartBar(page).click(); await settle(page); }
+  await cartPanel(page).getByRole('button', { name: 'ล้างตะกร้า' }).press('Enter');
+  check(`${label}: clearing the cart focuses ${empty}`, (await focused()).includes(empty), await focused());
+}
+
+async function checkDesktopHeaderFocus(page, label) {
+  await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
+  await page.keyboard.press('Alt+c');
+  check(`${label}: Alt+C does not focus the member select behind the user menu`, !(await isFocused(cartPanel(page).locator('select'))));
 }
 
 /** Prints the open receipt: every part exactly once, no page without content. */
@@ -1068,6 +1215,16 @@ function listCases(browser) {
     await checkDarkPrint(page, label);
   });
   add('other-prints', { viewport: VIEWPORTS.desktop, dark: true }, checkOtherPrints);
+  add('nothing-to-print', { viewport: VIEWPORTS.desktop }, checkNothingToPrint);
+  add('print-button', { viewport: VIEWPORTS.desktop }, checkPrintButton);
+  for (const [name, viewport] of [['mobile', VIEWPORTS.mobile], ['small', { width: 360, height: 640 }], ['landscape', { width: 844, height: 390 }]]) {
+    add(`payment-${name}`, { viewport }, checkPaymentWindow);
+    add(`weight-${name}`, { viewport }, checkWeightPicker);
+  }
+  add('avatars', { viewport: VIEWPORTS.desktop }, checkAvatars);
+  add('remove-focus-desktop', { viewport: VIEWPORTS.desktop }, checkRemoveFocus);
+  add('remove-focus-mobile', { viewport: VIEWPORTS.mobile }, checkRemoveFocus);
+  add('header-focus-desktop', { viewport: VIEWPORTS.desktop }, checkDesktopHeaderFocus);
   add('mobile-header', { viewport: VIEWPORTS.mobile }, checkHeaderWindows);
   add('tablet-header', { viewport: { width: 768, height: 1024 } }, checkHeaderWindows);
   return cases;
@@ -1077,7 +1234,7 @@ function listCases(browser) {
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
   try {
-    await runCases(listCases(browser));
+    await runCases(listCases(browser).filter(({ name }) => new RegExp(only).test(name)));
   } finally {
     await browser.close();
   }

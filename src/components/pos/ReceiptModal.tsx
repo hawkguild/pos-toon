@@ -28,13 +28,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, onClose }) =>
   const cashReceived = cashPayment ? Math.round((cashPayment.amount + cashPayment.change!) * 100) / 100 : null;
 
   const handlePrint = () => {
-    try {
+    // Inside another page's frame (e.g. an app preview) printing may be blocked, so there it uses its own window
+    if (window.self === window.top) {
       window.print();
-    } catch (e) {
-      console.warn('Direct window.print failed, attempting iframe print fallback', e);
+      return;
     }
 
-    // Fallback Popup window for printing if iframe print is intercepted
     const receiptElement = document.querySelector('.printable-receipt');
     if (receiptElement) {
       const printWin = window.open('', '_blank', 'width=450,height=600');

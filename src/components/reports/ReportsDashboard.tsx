@@ -3339,7 +3339,7 @@ export const ReportsDashboard: React.FC = () => {
                 </div>
                 <div className="border-t border-dashed border-slate-300 pt-2">
                   <p className="font-extrabold text-slate-900">*** ขอบคุณที่ใช้บริการ ***</p>
-                  <p className="text-[9px] text-slate-400">AI Studio Multi-Business POS Accounting System</p>
+                  <p className="text-[9px] text-slate-400 print:text-black">AI Studio Multi-Business POS Accounting System</p>
                 </div>
               </div>
             </div>

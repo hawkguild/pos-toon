@@ -119,6 +119,7 @@ export const POSTerminal: React.FC = () => {
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const cartPanelRef = useRef<HTMLElement>(null);
   const cartBarRef = useRef<HTMLButtonElement>(null);
+  const closeCartRef = useRef<HTMLButtonElement>(null);
 
   // Keyboard shortcut feedback toast & modal
   const [shortcutToast, setShortcutToast] = useState<string | null>(null);
@@ -383,7 +384,8 @@ export const POSTerminal: React.FC = () => {
         e.preventDefault();
         // The select is hidden below lg until the sheet is open. Navbar marks its header while its menu or a window is open.
         const isHeaderBusy = !!document.querySelector('header[data-busy]');
-        if (!hasOpenWindow && !isHeaderBusy && !window.matchMedia('(min-width: 64rem)').matches) {
+        if (hasOpenWindow || isHeaderBusy) return;
+        if (!window.matchMedia('(min-width: 64rem)').matches) {
           flushSync(() => setIsMobileCartOpen(true));
         }
         customerSelectRef.current?.focus();
@@ -493,7 +495,22 @@ export const POSTerminal: React.FC = () => {
     setCustomGramWeight(1);
   };
 
+  /** Runs a removal; after a keyboard press (detail 0) the focus moves on, since the pressed button disappears. */
+  const removeAndMoveFocus = (e: React.MouseEvent, remove: () => void, itemId?: string) => {
+    if (e.detail > 0) return remove();
+    const index = cart.findIndex((item) => item.id === itemId);
+    const neighbour = index < 0 ? undefined : cart[index + 1] || cart[index - 1];
+    flushSync(remove);
+    const target = neighbour
+      ? cartPanelRef.current?.querySelector<HTMLElement>(`[data-remove-item="${CSS.escape(neighbour.id)}"]`)
+      : isMobileCartOpen
+      ? closeCartRef.current
+      : barcodeInputRef.current;
+    target?.focus();
+  };
+
   const changeQuantity = (e: React.MouseEvent<HTMLButtonElement>, itemId: string, quantity: number) => {
+    if (quantity <= 0) return removeAndMoveFocus(e, () => removeFromCart(itemId), itemId);
     if (e.detail > 0) e.currentTarget.blur(); // a scanner's Enter must not press it again
     updateCartQuantity(itemId, quantity);
   };
@@ -822,7 +839,7 @@ export const POSTerminal: React.FC = () => {
             {cart.length > 0 && (
               <button
                 type="button"
-                onClick={clearCart}
+                onClick={(e) => removeAndMoveFocus(e, clearCart)}
                 className={`h-10 min-w-10 shrink-0 px-2.5 rounded-xl border border-slate-200 text-rose-800 hover:bg-slate-100 flex items-center justify-center gap-1.5 text-sm font-semibold transition cursor-pointer ${focusRing}`}
                 title="ล้างตะกร้าสินค้า (Ctrl + Delete)"
                 aria-label="ล้างตะกร้า"
@@ -833,6 +850,7 @@ export const POSTerminal: React.FC = () => {
             )}
 
             <button
+              ref={closeCartRef}
               type="button"
               // Only a keyboard press (detail 0) returns focus to the bar, or a scanner's Enter would reopen the sheet
               onClick={(e) => closeMobileCart(e.detail === 0 ? cartBarRef : undefined)}
@@ -948,7 +966,8 @@ export const POSTerminal: React.FC = () => {
                     <h4 className="min-w-0 xl:col-span-2 text-sm font-semibold text-slate-900">{item.productName}</h4>
                     <button
                       type="button"
-                      onClick={() => removeFromCart(item.id)}
+                      data-remove-item={item.id}
+                      onClick={(e) => removeAndMoveFocus(e, () => removeFromCart(item.id), item.id)}
                       className={`w-10 h-10 xl:w-8 xl:h-8 -my-1.5 -mr-2 self-start justify-self-end rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer ${focusRing}`}
                       title="ลบรายการ"
                       aria-label={`ลบ ${item.productName}`}
@@ -1208,9 +1227,9 @@ export const POSTerminal: React.FC = () => {
 
       {/* Cannabis Weight Picker Modal */}
       {selectedCannabisProduct && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 text-slate-800 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full max-h-full flex flex-col p-4 sm:p-6 text-slate-800 shadow-2xl">
+            <div className="shrink-0 flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center space-x-2">
                 <Leaf className="w-5 h-5 text-emerald-600" />
                 <h3 className="font-bold text-sm text-slate-900">
@@ -1225,7 +1244,7 @@ export const POSTerminal: React.FC = () => {
               </button>
             </div>
 
-            <div className="mt-4 space-y-4 text-xs">
+            <div className="flex-1 min-h-0 overflow-y-auto pt-4 space-y-4 text-xs">
               <div>
                 <h4 className="font-bold text-emerald-800 text-sm">
                   {selectedCannabisProduct.name}
@@ -1307,7 +1326,7 @@ export const POSTerminal: React.FC = () => {
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end space-x-2">
+            <div className="shrink-0 pt-4 flex justify-end space-x-2">
               <button
                 onClick={() => setSelectedCannabisProduct(null)}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200"
