@@ -142,26 +142,26 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   }, [onClose, handleConfirmPayment]);
 
   return (
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 text-slate-800 shadow-2xl flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-4 sm:p-6 text-slate-800 shadow-2xl flex flex-col max-h-full sm:max-h-[90dvh] max-lg:landscape:max-h-full">
         {/* Modal Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div className="shrink-0 flex items-center justify-between gap-2 pb-3 sm:pb-4 border-b border-slate-100">
           <div className="flex items-center space-x-2">
             <Receipt className="w-6 h-6 text-emerald-600" />
             <div>
-              <h3 className="font-bold text-lg text-slate-900">ชำระเงิน (Checkout Gateway)</h3>
-              <p className="text-xs text-slate-500">
+              <h3 className="font-bold text-base sm:text-lg text-slate-900">ชำระเงิน (Checkout Gateway)</h3>
+              <p className="hidden sm:block text-xs text-slate-500">
                 เลือกประเภทออเดอร์เเละช่องทางการชำระเงิน
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl font-bold">
+          <button onClick={onClose} aria-label="ปิดหน้าต่างชำระเงิน" className="w-10 h-10 -my-1 shrink-0 text-slate-500 hover:text-slate-700 text-xl font-bold">
             ✕
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="overflow-y-auto my-4 space-y-5 pr-1 text-xs">
+        <div className="flex-1 min-h-0 overflow-y-auto my-3 sm:my-4 space-y-3 sm:space-y-5 sm:pr-1 text-xs">
           {/* Order Type & Table Selection */}
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
             <label className="block font-semibold text-slate-700">
@@ -170,33 +170,33 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             <div className="grid grid-cols-3 gap-2">
               <button
                 onClick={() => setOrderType('dine_in')}
-                className={`py-2 rounded-xl font-bold border transition ${
+                className={`min-h-11 sm:min-h-0 py-2 rounded-xl font-bold border transition ${
                   orderType === 'dine_in'
                     ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                🍽️ ทานที่ร้าน (Dine-in)
+                🍽️ ทานที่ร้าน <span className="hidden sm:inline">(Dine-in)</span>
               </button>
               <button
                 onClick={() => setOrderType('takeaway')}
-                className={`py-2 rounded-xl font-bold border transition ${
+                className={`min-h-11 sm:min-h-0 py-2 rounded-xl font-bold border transition ${
                   orderType === 'takeaway'
                     ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                🛍️ กลับบ้าน (Takeaway)
+                🛍️ กลับบ้าน <span className="hidden sm:inline">(Takeaway)</span>
               </button>
               <button
                 onClick={() => setOrderType('delivery')}
-                className={`py-2 rounded-xl font-bold border transition ${
+                className={`min-h-11 sm:min-h-0 py-2 rounded-xl font-bold border transition ${
                   orderType === 'delivery'
                     ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                🛵 เดลิเวอรี่ (Delivery)
+                🛵 เดลิเวอรี่ <span className="hidden sm:inline">(Delivery)</span>
               </button>
             </div>
 
@@ -214,7 +214,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           </div>
 
           {/* Net Amount Banner */}
-          <div className="bg-emerald-50/80 p-4 rounded-xl border border-emerald-200 flex justify-between items-center">
+          <div className="bg-emerald-50/80 p-3 sm:p-4 rounded-xl border border-emerald-200 flex justify-between items-center">
             <div>
               <span className="text-slate-600 font-medium">ยอดที่ต้องชำระสุทธิ:</span>
               <p className="text-xs text-emerald-800 font-semibold">
@@ -222,7 +222,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               </p>
             </div>
             <div className="text-right">
-              <span className="text-3xl font-extrabold text-emerald-800 font-mono">
+              <span className="text-2xl sm:text-3xl font-extrabold text-emerald-800 font-mono">
                 ฿{netTotal.toLocaleString()}
               </span>
             </div>
@@ -255,10 +255,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           )}
 
           {/* Payment Method Selector Tabs */}
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-6 sm:grid-cols-5 gap-2">
             <button
               onClick={() => setActiveMethod('cash')}
-              className={`p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
+              className={`col-span-2 sm:col-span-1 p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
                 activeMethod === 'cash'
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-800 ring-1 ring-emerald-300 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -266,12 +266,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             >
               <DollarSign className="w-5 h-5 text-emerald-600" />
               <span>เงินสด</span>
-              <span className="text-[9px] font-mono opacity-60">Alt+1</span>
+              <span className="hidden sm:inline text-[9px] font-mono opacity-60">Alt+1</span>
             </button>
 
             <button
               onClick={() => setActiveMethod('promptpay')}
-              className={`p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
+              className={`col-span-2 sm:col-span-1 p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
                 activeMethod === 'promptpay'
                   ? 'bg-blue-50 border-blue-300 text-blue-800 ring-1 ring-blue-300 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -279,12 +279,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             >
               <QrCode className="w-5 h-5 text-blue-600" />
               <span>พร้อมเพย์</span>
-              <span className="text-[9px] font-mono opacity-60">Alt+2</span>
+              <span className="hidden sm:inline text-[9px] font-mono opacity-60">Alt+2</span>
             </button>
 
             <button
               onClick={() => setActiveMethod('transfer')}
-              className={`p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
+              className={`col-span-2 sm:col-span-1 p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
                 activeMethod === 'transfer'
                   ? 'bg-purple-50 border-purple-300 text-purple-800 ring-1 ring-purple-300 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -292,12 +292,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             >
               <Building className="w-5 h-5 text-purple-600" />
               <span>โอนเงิน</span>
-              <span className="text-[9px] font-mono opacity-60">Alt+3</span>
+              <span className="hidden sm:inline text-[9px] font-mono opacity-60">Alt+3</span>
             </button>
 
             <button
               onClick={() => setActiveMethod('card')}
-              className={`p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
+              className={`col-span-3 sm:col-span-1 p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
                 activeMethod === 'card'
                   ? 'bg-amber-50 border-amber-300 text-amber-800 ring-1 ring-amber-300 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -305,12 +305,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             >
               <CreditCard className="w-5 h-5 text-amber-600" />
               <span>บัตรเครดิต</span>
-              <span className="text-[9px] font-mono opacity-60">Alt+4</span>
+              <span className="hidden sm:inline text-[9px] font-mono opacity-60">Alt+4</span>
             </button>
 
             <button
               onClick={() => setActiveMethod('split')}
-              className={`p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
+              className={`col-span-3 sm:col-span-1 p-2.5 rounded-xl border font-bold flex flex-col items-center space-y-1 transition relative ${
                 activeMethod === 'split'
                   ? 'bg-orange-50 border-orange-300 text-orange-800 ring-1 ring-orange-300 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -318,16 +318,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             >
               <Layers className="w-5 h-5 text-orange-600" />
               <span>แบ่งชำระ</span>
-              <span className="text-[9px] font-mono opacity-60">Alt+5</span>
+              <span className="hidden sm:inline text-[9px] font-mono opacity-60">Alt+5</span>
             </button>
           </div>
 
           {/* Payment Details Container */}
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
+          <div className="bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200 space-y-4">
             {/* CASH PAYMENT UI */}
             {activeMethod === 'cash' && (
               <div className="space-y-3">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap justify-between items-center gap-x-2">
                   <label className="font-semibold text-slate-800">
                     จำนวนเงินสดที่รับมา (Cash Received):
                   </label>
@@ -349,7 +349,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     <button
                       key={preset}
                       onClick={() => setCashReceived(preset)}
-                      className="py-2 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 font-mono transition"
+                      className="min-h-11 sm:min-h-0 py-2 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 font-mono transition"
                     >
                       ฿{preset.toLocaleString()}
                     </button>
@@ -468,26 +468,27 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         </div>
 
         {/* Modal Actions */}
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-          <div className="flex items-center space-x-1 text-[11px] text-slate-400 font-medium">
+        <div className="shrink-0 pt-3 border-t border-slate-100 flex items-center justify-between">
+          {/* Keyboard hints need the width and a keyboard */}
+          <div className="hidden sm:flex items-center space-x-1 text-[11px] text-slate-400 font-medium">
             <Keyboard className="w-3.5 h-3.5 text-slate-400" />
             <span>กด [Esc] ยกเลิก, [Alt+1..5] เลือกช่องทาง, [Ctrl+Enter] ยืนยัน</span>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex-1 sm:flex-none flex items-center space-x-2">
             <button
               onClick={onClose}
-              className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs border border-slate-200 transition"
+              className="min-h-11 sm:min-h-0 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs border border-slate-200 transition"
             >
-              ยกเลิก (Esc)
+              ยกเลิก <span className="hidden sm:inline">(Esc)</span>
             </button>
             <button
               onClick={handleConfirmPayment}
-              className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center space-x-2 shadow-md transition"
+              className="flex-1 sm:flex-none justify-center min-h-11 sm:min-h-0 px-4 sm:px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center space-x-2 shadow-md transition"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>ยืนยันการชำระเงิน</span>
-              <span className="text-[10px] font-mono bg-emerald-700 text-emerald-100 border border-emerald-500 px-1.5 py-0.5 rounded">
+              <span className="hidden sm:inline text-[10px] font-mono bg-emerald-700 text-emerald-100 border border-emerald-500 px-1.5 py-0.5 rounded">
                 Ctrl+↵
               </span>
             </button>

@@ -2953,7 +2953,7 @@ export const ReportsDashboard: React.FC = () => {
             <div className="bg-rose-50 border border-rose-200 p-3.5 rounded-xl text-xs text-rose-900 space-y-1.5">
               <p className="font-bold flex items-center gap-1">
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                การดำเนินการนี้จะลบข้อมูลจากทั้งหน่วยความจำและ Cloud Firestore ถาวร
+                การดำเนินการนี้จะลบข้อมูลจากทั้งหน่วยความจำและ Supabase ถาวร
               </p>
               <p className="text-[11px] text-rose-700 leading-relaxed">
                 ข้อมูลที่ถูกรีเซ็ตจะไม่สามารถกู้คืนได้ กรุณาตรวจสอบให้แน่ใจก่อนกดยืนยัน
@@ -3082,8 +3082,8 @@ export const ReportsDashboard: React.FC = () => {
 
       {/* Daily Sales Receipt Summary Printable Modal */}
       {showDailyReceiptModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 text-slate-800 shadow-2xl space-y-4 my-8">
+        <div data-print-window className="print:contents fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="print:contents bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 text-slate-800 shadow-2xl space-y-4 my-8">
             {/* Top Action Bar in Modal (no-print) */}
             <div className="no-print flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center space-x-2.5 text-indigo-700">
@@ -3141,7 +3141,7 @@ export const ReportsDashboard: React.FC = () => {
             </div>
 
             {/* Dedicated Printable Thermal Receipt View */}
-            <div className="printable-receipt bg-slate-50/70 p-4 border border-slate-300 rounded-xl font-mono text-[11px] space-y-3 text-slate-900 shadow-inner max-w-[80mm] mx-auto leading-relaxed">
+            <div className="printable-receipt print:static! print:mx-0! print:box-decoration-clone bg-slate-50/70 p-4 border border-slate-300 rounded-xl font-mono text-[11px] space-y-3 text-slate-900 shadow-inner max-w-[80mm] mx-auto leading-relaxed">
               {/* Receipt Header */}
               <div className="text-center space-y-1 pb-2 border-b border-dashed border-slate-400">
                 <p className="font-extrabold text-sm uppercase tracking-wide text-slate-900">
@@ -3193,7 +3193,7 @@ export const ReportsDashboard: React.FC = () => {
               </div>
 
               {/* Sales Totals Summary */}
-              <div className="space-y-1 pb-2 border-b border-dashed border-slate-400">
+              <div className="print:break-inside-avoid space-y-1 pb-2 border-b border-dashed border-slate-400">
                 <p className="font-bold text-[10px] text-slate-900 uppercase">
                   [ สรุปยอดขายรวม / SALES SUMMARY ]
                 </p>
@@ -3224,7 +3224,7 @@ export const ReportsDashboard: React.FC = () => {
               </div>
 
               {/* Payment Method Breakdown */}
-              <div className="space-y-1 pb-2 border-b border-dashed border-slate-400">
+              <div className="print:break-inside-avoid space-y-1 pb-2 border-b border-dashed border-slate-400">
                 <p className="font-bold text-[10px] text-slate-900 uppercase">
                   [ ช่องทางการชำระเงิน / PAYMENTS ]
                 </p>
@@ -3249,7 +3249,7 @@ export const ReportsDashboard: React.FC = () => {
               </div>
 
               {/* Category Breakdown */}
-              <div className="space-y-1 pb-2 border-b border-dashed border-slate-400">
+              <div className="print:break-inside-avoid space-y-1 pb-2 border-b border-dashed border-slate-400">
                 <p className="font-bold text-[10px] text-slate-900 uppercase">
                   [ ยอดขายแยกตามหมวดหมู่ / CATEGORIES ]
                 </p>
@@ -3281,7 +3281,7 @@ export const ReportsDashboard: React.FC = () => {
 
               {/* Top 5 Selling Items */}
               {receiptSummaryData.topItems.length > 0 && (
-                <div className="space-y-1 pb-2 border-b border-dashed border-slate-400">
+                <div className="print:break-inside-avoid space-y-1 pb-2 border-b border-dashed border-slate-400">
                   <p className="font-bold text-[10px] text-slate-900 uppercase">
                     [ 5 อันดับสินค้าขายดี / TOP ITEMS ]
                   </p>
@@ -3299,7 +3299,7 @@ export const ReportsDashboard: React.FC = () => {
               )}
 
               {/* Financial Net Profit Overview */}
-              <div className="space-y-1 pb-2 border-b border-dashed border-slate-400">
+              <div className="print:break-inside-avoid space-y-1 pb-2 border-b border-dashed border-slate-400">
                 <p className="font-bold text-[10px] text-slate-900 uppercase">
                   [ สรุปผลประกอบการประมาณการ / PROFIT ]
                 </p>
@@ -3326,20 +3326,20 @@ export const ReportsDashboard: React.FC = () => {
               </div>
 
               {/* Receipt Footer Signatures & Disclaimer */}
-              <div className="text-center pt-2 space-y-3 text-[10px] text-slate-600">
+              <div className="print:break-inside-avoid text-center pt-2 space-y-3 text-[10px] text-slate-600">
                 <div className="grid grid-cols-2 gap-2 pt-2 text-center text-[9px] text-slate-600">
-                  <div>
+                  <div className="print:overflow-hidden">
                     <p className="pb-6">..........................................</p>
                     <p className="font-bold text-slate-800">ผู้บันทึก / Cashier</p>
                   </div>
-                  <div>
+                  <div className="print:overflow-hidden">
                     <p className="pb-6">..........................................</p>
                     <p className="font-bold text-slate-800">ผู้รับเงิน / Manager</p>
                   </div>
                 </div>
                 <div className="border-t border-dashed border-slate-300 pt-2">
                   <p className="font-extrabold text-slate-900">*** ขอบคุณที่ใช้บริการ ***</p>
-                  <p className="text-[9px] text-slate-400">AI Studio Multi-Business POS Accounting System</p>
+                  <p className="text-[9px] text-slate-400 print:text-black">AI Studio Multi-Business POS Accounting System</p>
                 </div>
               </div>
             </div>

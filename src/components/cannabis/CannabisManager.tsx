@@ -405,7 +405,7 @@ export const CannabisManager: React.FC = () => {
 
       {/* TAB 3: OFFICIAL GOVT REPORT */}
       {activeTab === 'gov_report' && (
-        <div className="bg-white text-slate-900 p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 printable-receipt">
+        <div data-print-window className="bg-white text-slate-900 p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 printable-document">
           <div className="flex justify-between items-start border-b border-slate-200 pb-4">
             <div>
               <h3 className="font-bold text-base text-slate-900">
@@ -421,7 +421,7 @@ export const CannabisManager: React.FC = () => {
 
             <button
               onClick={() => window.print()}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center space-x-1 shadow-xs transition"
+              className="no-print bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center space-x-1 shadow-xs transition"
             >
               <Download className="w-4 h-4" />
               <span>พิมพ์รายงานส่งกรมฯ</span>
@@ -445,27 +445,27 @@ export const CannabisManager: React.FC = () => {
             <tbody>
               {cannabisLots.map((lot, idx) => (
                 <tr key={lot.id} className="border-b border-slate-200">
-                  <td className="p-2 border text-center">{idx + 1}</td>
-                  <td className="p-2 border font-mono">{lot.receivedDate}</td>
-                  <td className="p-2 border font-bold">{lot.strain}</td>
-                  <td className="p-2 border font-mono">
+                  <td data-label="ลำดับ" className="p-2 border text-center">{idx + 1}</td>
+                  <td data-label="วัน/เดือน/ปี" className="p-2 border font-mono">{lot.receivedDate}</td>
+                  <td data-label="ชื่อสายพันธุ์/ช่อดอก" className="p-2 border font-bold">{lot.strain}</td>
+                  <td data-label="Lot No. / เลข COA" className="p-2 border font-mono">
                     {lot.lotNumber} ({lot.coaNumber})
                   </td>
-                  <td className="p-2 border text-right font-mono">{lot.initialWeightGrams}</td>
-                  <td className="p-2 border text-right font-mono">0</td>
-                  <td className="p-2 border text-right font-mono">
+                  <td data-label="ยอดยกมา (g)" className="p-2 border text-right font-mono">{lot.initialWeightGrams}</td>
+                  <td data-label="รับเข้า (g)" className="p-2 border text-right font-mono">0</td>
+                  <td data-label="จ่าย/ขายออก (g)" className="p-2 border text-right font-mono">
                     {lot.initialWeightGrams - lot.remainingWeightGrams}
                   </td>
-                  <td className="p-2 border text-right font-mono font-bold text-emerald-800">
+                  <td data-label="คงเหลือ (g)" className="p-2 border text-right font-mono font-bold text-emerald-800">
                     {lot.remainingWeightGrams}
                   </td>
-                  <td className="p-2 border">{lot.supplierName}</td>
+                  <td data-label="ผู้จำหน่าย / เลขใบสั่งจ่าย" className="p-2 border">{lot.supplierName}</td>
                 </tr>
               ))}
             </tbody>
           </table>
 
-          <div className="pt-8 grid grid-cols-2 text-xs text-center text-slate-700">
+          <div className="pt-8 grid grid-cols-2 print:max-sm:grid-cols-1 print:max-sm:gap-4 print:break-inside-avoid text-xs text-center text-slate-700">
             <div>
               <p>ลงชื่อ.......................................................... ผู้รับผิดชอบ</p>
               <p className="mt-1">( {shopSettings.shopName} )</p>

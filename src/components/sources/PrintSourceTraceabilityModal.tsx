@@ -38,8 +38,8 @@ export const PrintSourceTraceabilityModal: React.FC<PrintSourceTraceabilityModal
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(qrData)}`;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col border border-slate-200 overflow-hidden">
+    <div data-print-window className="print:contents fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+      <div className="print:contents bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col border border-slate-200 overflow-hidden">
         {/* Header - Screen only */}
         <div className="print:hidden bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
           <div className="flex items-center space-x-3">
@@ -69,7 +69,7 @@ export const PrintSourceTraceabilityModal: React.FC<PrintSourceTraceabilityModal
         </div>
 
         {/* Printable Document Body */}
-        <div className="flex-1 overflow-y-auto p-8 text-slate-800 space-y-6 print:p-0 print:m-0 print:text-black">
+        <div className="flex-1 overflow-y-auto p-8 text-slate-800 space-y-6 print:space-y-4 printable-document">
           {/* Header Section */}
           <div className="text-center pb-4 border-b-2 border-slate-900 space-y-1">
             <div className="inline-flex items-center justify-center space-x-2 text-emerald-800 font-extrabold text-sm uppercase tracking-wider mb-1">
@@ -88,10 +88,10 @@ export const PrintSourceTraceabilityModal: React.FC<PrintSourceTraceabilityModal
           </div>
 
           {/* Grid Information */}
-          <div className="grid grid-cols-3 gap-6 items-start">
-            <div className="col-span-2 space-y-4">
+          <div className="grid grid-cols-3 print:max-sm:grid-cols-1 gap-6 print:gap-4 items-start">
+            <div className="col-span-2 print:max-sm:col-span-1 space-y-4">
               {/* Box 1: Source Info */}
-              <div className="border border-slate-300 rounded-xl p-4 space-y-2 bg-slate-50/50 print:bg-transparent">
+              <div className="print:break-inside-avoid border border-slate-300 rounded-xl p-4 space-y-2 bg-slate-50/50 print:bg-transparent">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-500">รหัสแหล่งวัตถุดิบ:</span>
                   <span className="text-sm font-black text-emerald-800 font-mono px-2 py-0.5 bg-emerald-100 rounded-md">
@@ -120,7 +120,7 @@ export const PrintSourceTraceabilityModal: React.FC<PrintSourceTraceabilityModal
               </div>
 
               {/* Box 2: Standards & Testing */}
-              <div className="border border-slate-300 rounded-xl p-4 space-y-2">
+              <div className="print:break-inside-avoid border border-slate-300 rounded-xl p-4 space-y-2">
                 <h4 className="text-xs font-black text-slate-900 flex items-center space-x-1.5">
                   <Award className="w-4 h-4 text-emerald-600" />
                   <span>มาตรฐานการรับรองและผลตรวจวิเคราะห์ห้องปฏิบัติการ</span>
@@ -168,7 +168,7 @@ export const PrintSourceTraceabilityModal: React.FC<PrintSourceTraceabilityModal
             </div>
 
             {/* Column 2: QR Code & Verification Stamp */}
-            <div className="col-span-1 border border-slate-300 rounded-xl p-4 flex flex-col items-center justify-between text-center bg-slate-50/50 print:bg-transparent h-full">
+            <div className="print:break-inside-avoid col-span-1 border border-slate-300 rounded-xl p-4 flex flex-col items-center justify-between text-center bg-slate-50/50 print:bg-transparent h-full">
               <div className="space-y-2">
                 <span className="text-xs font-black text-slate-700 uppercase tracking-tight">
                   QR สแกนตรวจสอบย้อนหลัง
@@ -199,7 +199,7 @@ export const PrintSourceTraceabilityModal: React.FC<PrintSourceTraceabilityModal
           </div>
 
           {/* Supplier & Contact Info */}
-          <div className="border border-slate-300 rounded-xl p-4 bg-white grid grid-cols-3 gap-4 text-xs">
+          <div className="border border-slate-300 rounded-xl p-4 bg-white grid grid-cols-3 print:max-sm:grid-cols-1 gap-4 print:max-sm:gap-2 print:break-inside-avoid text-xs">
             <div>
               <span className="font-bold text-slate-500">ซัพพลายเออร์ที่จัดส่ง:</span>
               <p className="font-bold text-slate-900">{source.supplierName || 'จัดส่งโดยตรงจากฟาร์มเกษตรกร'}</p>
@@ -215,7 +215,7 @@ export const PrintSourceTraceabilityModal: React.FC<PrintSourceTraceabilityModal
           </div>
 
           {/* Inspection Notes & Declaration */}
-          <div className="p-4 bg-slate-100/70 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-1 print:bg-transparent">
+          <div className="print:break-inside-avoid p-4 bg-slate-100/70 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-1 print:bg-transparent">
             <p className="font-bold text-slate-800">คำรับรองความถูกต้อง:</p>
             <p>
               ข้อมูลแหล่งกำเนิดและกระบวนการผลิตวัตถุดิบข้างต้นได้รับการตรวจสอบความถูกต้องและผ่านการตรวจประเมินคุณภาพตามเกณฑ์มาตรฐานทางกฎหมายว่าด้วยสมุนไพรควบคุมและอาหารปลอดภัยแห่งราชอาณาจักรไทย พ.ศ. 2569
@@ -228,7 +228,7 @@ export const PrintSourceTraceabilityModal: React.FC<PrintSourceTraceabilityModal
           </div>
 
           {/* Signature Sign-offs */}
-          <div className="grid grid-cols-2 gap-12 pt-6 text-center text-xs">
+          <div className="grid grid-cols-2 print:max-sm:grid-cols-1 gap-12 print:max-sm:gap-6 pt-6 print:break-inside-avoid text-center text-xs">
             <div className="space-y-8">
               <p className="font-bold text-slate-600">ลงนามผู้ตรวจสอบคุณภาพ / เภสัชกรประจำร้าน</p>
               <div className="border-b border-slate-400 w-3/4 mx-auto"></div>

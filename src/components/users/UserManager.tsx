@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { User, UserRole } from '../../types';
 import { ManagerAuthModal } from '../common/ManagerAuthModal';
+import { UserAvatar } from '../common/UserAvatar';
 import {
   Users,
   UserPlus,
@@ -222,7 +223,7 @@ export const UserManager: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              เพิ่ม, ลบ, แก้ไขชื่อผู้ใช้, รหัสผ่าน, กำหนดสิทธิ์ และซิงค์ฐานข้อมูล Firestore อัตโนมัติ
+              เพิ่ม, ลบ, แก้ไขชื่อผู้ใช้, รหัสผ่าน, กำหนดสิทธิ์ และซิงค์ฐานข้อมูล Supabase อัตโนมัติ
             </p>
           </div>
         </div>
@@ -368,7 +369,7 @@ export const UserManager: React.FC = () => {
                     <tr key={u.id} className="hover:bg-slate-50 transition">
                       <td className="p-4">
                         <div className="flex items-center space-x-3">
-                          <img
+                          <UserAvatar
                             src={
                               u.avatar ||
                               'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
@@ -695,7 +696,7 @@ export const UserManager: React.FC = () => {
 
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
               <div className="flex items-center space-x-3">
-                <img
+                <UserAvatar
                   src={
                     userToDelete.avatar ||
                     'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'
@@ -721,7 +722,7 @@ export const UserManager: React.FC = () => {
               </div>
 
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 leading-relaxed">
-                ⚠️ เมื่อลบแล้ว บัญชีนี้จะไม่สามารถล็อกอิน เข้าถึงระบบ หรือใช้รหัส PIN เพื่ออนุมัติสิทธิ์ได้อีกต่อไป และจะถูกลบออกจาก Cloud Firestore ทันที
+                ⚠️ เมื่อลบแล้ว บัญชีนี้จะไม่สามารถล็อกอิน เข้าถึงระบบ หรือใช้รหัส PIN เพื่ออนุมัติสิทธิ์ได้อีกต่อไป และจะถูกลบออกจาก Supabase ทันที
               </div>
             </div>
 
