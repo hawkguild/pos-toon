@@ -35,6 +35,7 @@ import {
   Gift,
   Tags,
   Zap,
+  MoreHorizontal,
 } from 'lucide-react';
 import { PaymentModal } from './PaymentModal';
 import { ReceiptModal } from './ReceiptModal';
@@ -46,6 +47,28 @@ import { ManagerAuthModal } from '../common/ManagerAuthModal';
 import { PromotionSelectModal } from './PromotionSelectModal';
 import { QuickActionsModal } from './QuickActionsModal';
 import { getBusinessBadgeStyle } from '../../utils/businessColorUtils';
+
+const focusRing = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
+const toolbarInput = 'w-full h-11 bg-slate-50 text-slate-800 text-sm rounded-xl border border-slate-200 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 placeholder-slate-400 transition';
+const inputKeyHint = 'absolute right-2 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-500 bg-white border border-slate-200 px-1.5 rounded pointer-events-none hidden sm:inline-block';
+const moreMenuRow = `w-full min-h-11 px-3 rounded-xl flex items-center gap-3 text-sm font-medium text-left text-slate-700 hover:bg-slate-100 transition cursor-pointer ${focusRing}`;
+const pinHint = 'text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 flex items-center gap-1';
+const badge = 'text-xs font-semibold whitespace-nowrap px-1.5 py-0.5 rounded-md border';
+
+/** Product picture with a neutral placeholder when it is missing or fails to load. */
+const ProductImage: React.FC<{ src?: string }> = ({ src }) => {
+  const [failedSrc, setFailedSrc] = useState<string>();
+
+  if (!src || src === failedSrc) {
+    return (
+      <span data-testid="image-placeholder" className="w-full aspect-[4/3] bg-slate-100 text-slate-400 flex items-center justify-center">
+        <Package className="w-10 h-10" />
+      </span>
+    );
+  }
+  // Decorative: the product name is part of the same card
+  return <img src={src} alt="" onError={() => setFailedSrc(src)} className="w-full aspect-[4/3] object-cover bg-slate-100" />;
+};
 
 export const POSTerminal: React.FC = () => {
   const {
@@ -81,6 +104,12 @@ export const POSTerminal: React.FC = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
   const customerSelectRef = useRef<HTMLSelectElement>(null);
+  const categoryRowRef = useRef<HTMLDivElement>(null);
+
+  // "เพิ่มเติม" menu of secondary actions
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
 
   // Keyboard shortcut feedback toast & modal
   const [shortcutToast, setShortcutToast] = useState<string | null>(null);
@@ -120,6 +149,47 @@ export const POSTerminal: React.FC = () => {
   const [isOrderHistoryOpen, setIsOrderHistoryOpen] = useState(false);
   const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
   const [isQuickActionsModalOpen, setIsQuickActionsModalOpen] = useState(false);
+
+  // Close the "เพิ่มเติม" menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // A window opened by a shortcut covers the menu, so the menu must not stay open under it
+  const hasOpenWindow =
+    showPaymentModal ||
+    !!completedOrder ||
+    showQuickQrModal ||
+    !!selectedCannabisProduct ||
+    isQuickActionsModalOpen ||
+    isShortcutsModalOpen ||
+    isCameraScannerOpen ||
+    isAddMenuModalOpen ||
+    isManagerAuthForAddMenuOpen ||
+    isOrderHistoryOpen ||
+    isPromotionModalOpen;
+
+  useEffect(() => {
+    if (hasOpenWindow) setIsMoreMenuOpen(false);
+  }, [hasOpenWindow]);
+
+  // Keep the chosen category visible in the scrolling row (e.g. after Alt+n)
+  useEffect(() => {
+    categoryRowRef.current
+      ?.querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedCategory]);
+
+  const chooseFromMoreMenu = (action: () => void) => {
+    setIsMoreMenuOpen(false);
+    action();
+  };
 
   const handleOpenAddMenu = () => {
     if (currentUser?.role === 'cashier') {
@@ -282,7 +352,10 @@ export const POSTerminal: React.FC = () => {
 
       // 9. Escape key: Close open modals / blur focus
       if (e.key === 'Escape') {
-        if (isQuickActionsModalOpen) {
+        if (isMoreMenuOpen) {
+          if (moreMenuRef.current?.contains(document.activeElement)) moreButtonRef.current?.focus();
+          setIsMoreMenuOpen(false);
+        } else if (isQuickActionsModalOpen) {
           setIsQuickActionsModalOpen(false);
         } else if (isShortcutsModalOpen) {
           setIsShortcutsModalOpen(false);
@@ -310,6 +383,7 @@ export const POSTerminal: React.FC = () => {
     showPaymentModal,
     hasCannabisInCart,
     ageVerified,
+    isMoreMenuOpen,
     isQuickActionsModalOpen,
     isShortcutsModalOpen,
     showQuickQrModal,
@@ -354,178 +428,197 @@ export const POSTerminal: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[calc(100vh-8rem)]">
+    <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[calc(100vh-8rem)]">
       {/* LEFT & CENTER: Product Catalog & Category Nav (7 Cols) */}
-      <div className="lg:col-span-7 flex flex-col space-y-3.5">
-        {/* Top Search, Barcode Scanner & Hotkeys Bar */}
-        <div className="bg-white border border-slate-200 p-3 rounded-2xl shadow-xs flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+      <div className="min-w-0 lg:col-span-7 flex flex-col space-y-3">
+        {/* Search, barcode scanner and secondary actions */}
+        <div className="bg-white border border-slate-200 p-3 rounded-2xl flex flex-wrap items-center gap-2">
           {/* Search Input with Hotkey Ref */}
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
+          <div className="relative flex-1 min-w-48">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               ref={searchInputRef}
               type="text"
-              placeholder="ค้นหาชื่อสินค้า, สายพันธุ์, รหัส (F2 หรือ /)..."
+              aria-label="ค้นหาสินค้า"
+              placeholder="ค้นหาชื่อสินค้า, สายพันธุ์, รหัส"
+              title="ค้นหาสินค้า (F2 หรือ /)"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-50 text-slate-800 text-xs pl-9 pr-14 py-2 rounded-xl border border-slate-200 focus:outline-none focus:bg-white focus:border-emerald-500 placeholder-slate-400 transition"
+              className={`${toolbarInput} pl-9 pr-3 sm:pr-11`}
             />
-            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 px-1.5 py-0.5 rounded shadow-2xs pointer-events-none hidden sm:inline-block">
-              F2
-            </span>
+            <span className={inputKeyHint}>F2</span>
           </div>
 
-          {/* Barcode Form with Hotkey Ref */}
-          <form onSubmit={handleBarcodeSearch} className="flex items-center space-x-1.5">
-            <div className="relative">
-              <Barcode className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
+          {/* Barcode Form with Hotkey Ref (own row where the column is narrow) */}
+          <form
+            onSubmit={handleBarcodeSearch}
+            className="order-last w-full sm:order-none sm:w-auto lg:order-last lg:w-full xl:order-none xl:w-auto flex items-center gap-2"
+          >
+            <div className="relative flex-1 min-w-0 sm:flex-none sm:w-44 lg:flex-1 xl:flex-none">
+              <Barcode className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 ref={barcodeInputRef}
                 type="text"
-                placeholder="สแกน Barcode (F3)"
+                aria-label="สแกน Barcode หรือ SKU"
+                placeholder="สแกน Barcode"
+                title="สแกน Barcode / SKU (F3)"
                 value={barcodeInput}
                 onChange={(e) => setBarcodeInput(e.target.value)}
-                className="bg-slate-50 text-slate-800 text-xs pl-9 pr-10 py-2 rounded-xl border border-slate-200 focus:outline-none focus:bg-white focus:border-emerald-500 placeholder-slate-400 w-32 sm:w-36 font-mono transition"
+                className={`${toolbarInput} pl-9 pr-3 sm:pr-10 font-mono placeholder:font-sans`}
               />
-              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 px-1 py-0.5 rounded shadow-2xs pointer-events-none hidden sm:inline-block">
-                F3
-              </span>
+              <span className={inputKeyHint}>F3</span>
             </div>
             <button
               type="submit"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-xl text-xs font-semibold transition shadow-xs cursor-pointer"
+              className={`h-11 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white px-4 rounded-xl text-sm font-semibold transition cursor-pointer ${focusRing} focus-visible:ring-offset-2`}
             >
               สแกน
             </button>
             <button
               type="button"
               onClick={() => setIsCameraScannerOpen(true)}
-              className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-2 rounded-xl text-xs font-bold transition shadow-2xs flex items-center space-x-1 cursor-pointer"
+              className={`w-11 h-11 shrink-0 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer ${focusRing}`}
               title="เปิดกล้องสแกน Barcode / QR Code"
+              aria-label="เปิดกล้องสแกน Barcode / QR Code"
             >
-              <Camera className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="hidden md:inline">กล้อง</span>
+              <Camera className="w-5 h-5" />
             </button>
           </form>
 
-          {/* Quick Actions Button (Kitchen / Shift / Drawer / Promos) */}
-          <button
-            type="button"
-            onClick={() => setIsQuickActionsModalOpen(true)}
-            className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold px-3 py-2 rounded-xl text-xs transition shadow-xs flex items-center space-x-1.5 flex-shrink-0 cursor-pointer"
-            title="เมนูด่วนหน้าร้าน POS (F4 / Alt+Q)"
-          >
-            <Zap className="w-3.5 h-3.5 fill-white text-white" />
-            <span>เมนูด่วน</span>
-            <span className="text-[9px] font-mono bg-black/20 text-white px-1 py-0.2 rounded font-bold">
-              F4
-            </span>
-          </button>
+          {/* Secondary actions */}
+          <div className="relative shrink-0" ref={moreMenuRef}>
+            <button
+              ref={moreButtonRef}
+              type="button"
+              onClick={() => setIsMoreMenuOpen((open) => !open)}
+              className={`h-11 min-w-11 px-3 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center gap-2 text-sm font-semibold transition cursor-pointer ${focusRing}`}
+              title="เพิ่มเติม"
+              aria-label="เพิ่มเติม"
+              aria-expanded={isMoreMenuOpen}
+            >
+              <MoreHorizontal className="w-5 h-5" />
+              <span className="hidden sm:inline">เพิ่มเติม</span>
+            </button>
 
-          {/* Hotkeys Cheat Sheet Trigger */}
-          <button
-            type="button"
-            onClick={() => setIsShortcutsModalOpen(true)}
-            className="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-2 rounded-xl text-xs font-semibold transition shadow-2xs flex items-center space-x-1.5 flex-shrink-0"
-            title="ดูรายการคีย์ลัดทั้งหมด (F1 หรือ ?)"
-          >
-            <Keyboard className="w-3.5 h-3.5 text-emerald-600" />
-            <span className="hidden sm:inline">คีย์ลัด</span>
-            <span className="text-[9px] font-mono bg-white border border-slate-300 text-slate-500 px-1 rounded">
-              F1
-            </span>
-          </button>
+            {isMoreMenuOpen && (
+              <div
+                data-testid="more-menu"
+                className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white border border-slate-200 rounded-2xl shadow-xl p-2 space-y-0.5 z-30 animate-fadeIn"
+              >
+                <button
+                  type="button"
+                  onClick={() => chooseFromMoreMenu(() => setIsOrderHistoryOpen(true))}
+                  className={moreMenuRow}
+                  title="ประวัติบิล / คืนสินค้า / ขอเงินคืน (Refund)"
+                >
+                  <History className="w-4 h-4 shrink-0 text-slate-500" />
+                  <span className="flex-1">ประวัติบิล/คืนสินค้า</span>
+                  {currentUser?.role === 'cashier' && (
+                    <span className={pinHint}>
+                      <Lock className="w-3 h-3" /> PIN
+                    </span>
+                  )}
+                </button>
 
-          {/* Order History & Returns Button (Refunds) */}
-          <button
-            type="button"
-            onClick={() => setIsOrderHistoryOpen(true)}
-            className="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-2 rounded-xl text-xs font-bold transition shadow-2xs flex items-center space-x-1.5 flex-shrink-0 cursor-pointer"
-            title="ประวัติบิล / คืนสินค้า / ขอเงินคืน (Refund)"
-          >
-            <History className="w-3.5 h-3.5 text-amber-700" />
-            <span className="hidden sm:inline">ประวัติบิล/คืนสินค้า</span>
-            {currentUser?.role === 'cashier' && (
-              <span className="text-[9px] bg-amber-200 text-amber-900 px-1 py-0.2 rounded font-mono font-bold flex items-center gap-0.5">
-                <Lock className="w-2.5 h-2.5" /> PIN
-              </span>
+                <button
+                  type="button"
+                  onClick={() => chooseFromMoreMenu(() => setIsQuickActionsModalOpen(true))}
+                  className={moreMenuRow}
+                  title="เมนูด่วนหน้าร้าน POS (F4 / Alt+Q)"
+                >
+                  <Zap className="w-4 h-4 shrink-0 text-slate-500" />
+                  <span className="flex-1">เมนูด่วน</span>
+                  <span className="text-xs font-mono text-slate-500">F4</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => chooseFromMoreMenu(handleOpenAddMenu)}
+                  className={moreMenuRow}
+                  title={currentUser?.role === 'cashier' ? 'เพิ่มเมนูใหม่ (ต้องใช้รหัส PIN ผู้จัดการอนุมัติ)' : 'เพิ่มเมนู / สินค้าใหม่พร้อมรูปภาพ'}
+                >
+                  <Plus className="w-4 h-4 shrink-0 text-slate-500" />
+                  <span className="flex-1">เพิ่มเมนู</span>
+                  {currentUser?.role === 'cashier' && (
+                    <span className={pinHint}>
+                      <Lock className="w-3 h-3" /> PIN
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => chooseFromMoreMenu(() => setIsShortcutsModalOpen(true))}
+                  className={moreMenuRow}
+                  title="ดูรายการคีย์ลัดทั้งหมด (F1 หรือ ?)"
+                >
+                  <Keyboard className="w-4 h-4 shrink-0 text-slate-500" />
+                  <span className="flex-1">คีย์ลัด</span>
+                  <span className="text-xs font-mono text-slate-500">F1</span>
+                </button>
+              </div>
             )}
-          </button>
-
-          {/* Add Menu Button with Role Guard */}
-          <button
-            type="button"
-            onClick={handleOpenAddMenu}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-bold transition shadow-xs flex items-center space-x-1 flex-shrink-0 cursor-pointer"
-            title={currentUser?.role === 'cashier' ? 'เพิ่มเมนูใหม่ (ต้องใช้รหัส PIN ผู้จัดการอนุมัติ)' : 'เพิ่มเมนู / สินค้าใหม่พร้อมรูปภาพ'}
-          >
-            {currentUser?.role === 'cashier' ? (
-              <Lock className="w-3.5 h-3.5" />
-            ) : (
-              <Plus className="w-3.5 h-3.5" />
-            )}
-            <span className="hidden sm:inline">เพิ่มเมนู</span>
-          </button>
+          </div>
         </div>
 
-        {/* Dynamic Business Categories + All Filter Buttons */}
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => setSelectedCategory('all')}
-            className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer ${
-              selectedCategory === 'all'
-                ? 'bg-slate-900 border-slate-900 text-white shadow-sm'
-                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-            <span>ทั้งหมด ({products.length})</span>
-            <span className="text-[9px] font-mono opacity-60 ml-1">Alt+1</span>
-          </button>
-
-          {(businesses || [])
-            .filter((b) => b.enabled)
-            .map((b, idx) => {
-              const isSelected = selectedCategory === b.id;
-              const count = products.filter((p) => p.category === b.id).length;
-              return (
-                <button
-                  key={b.id}
-                  onClick={() => setSelectedCategory(b.id)}
-                  className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer ${
-                    isSelected
-                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="text-sm">{b.icon || '📦'}</span>
-                  <span>{b.shortName || b.name}</span>
-                  <span className={`text-[10px] font-mono ${isSelected ? 'text-indigo-100' : 'text-slate-400'}`}>({count})</span>
-                  {idx < 8 && <span className="text-[9px] font-mono opacity-60 ml-0.5">Alt+{idx + 2}</span>}
-                </button>
-              );
-            })}
+        {/* Categories: a single row that scrolls sideways */}
+        <div ref={categoryRowRef} data-testid="category-row" className="flex gap-2 overflow-x-auto p-1 -m-1 scroll-px-1">
+          {[
+            { id: 'all', label: 'ทั้งหมด', icon: null, count: products.length },
+            ...(businesses || [])
+              .filter((b) => b.enabled)
+              .map((b) => ({
+                id: b.id,
+                label: b.shortName || b.name,
+                icon: b.icon || '📦',
+                count: products.filter((p) => p.category === b.id).length,
+              })),
+          ].map((category, idx) => {
+            const isSelected = selectedCategory === category.id;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                onClick={() => setSelectedCategory(category.id)}
+                aria-pressed={isSelected}
+                title={idx < 9 ? `Alt+${idx + 1}` : undefined}
+                className={`h-11 shrink-0 whitespace-nowrap px-4 rounded-xl border flex items-center gap-2 text-sm font-semibold transition cursor-pointer ${focusRing} ${
+                  isSelected
+                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {category.icon && <span aria-hidden="true">{category.icon}</span>}
+                <span>{category.label}</span>
+                <span className={`text-xs font-mono ${isSelected ? '' : 'text-slate-500'}`}>({category.count})</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Product Catalog Grid */}
-        <div className="flex-1 overflow-y-auto pr-1 max-h-[calc(100vh-18rem)]">
+        <div className="flex-1 overflow-y-auto p-1 -mx-1 max-h-[calc(100vh-16rem)]">
           {filteredProducts.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center shadow-xs">
+            <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
               <Package className="w-12 h-12 text-slate-300 mx-auto mb-3" />
               <p className="text-slate-500 text-sm font-medium">ไม่พบรายการสินค้าตรงกับคำค้นหา</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
               {filteredProducts.map((product) => {
                 const isOutOfStock = product.status === 'out_of_stock' || product.stockQuantity <= 0;
                 const isDisabled = product.status === 'disabled';
                 const isUnavailable = isOutOfStock || isDisabled;
 
                 return (
-                  <div
+                  <button
                     key={product.id}
-                    onClick={() => {
-                      if (isUnavailable) return;
+                    type="button"
+                    data-testid="product-card"
+                    disabled={isUnavailable}
+                    onClick={(e) => {
+                      // After a mouse click drop focus, so a scanner's Enter cannot add the item again
+                      if (e.detail > 0) e.currentTarget.blur();
                       if (product.category === 'cannabis') {
                         setSelectedCannabisProduct(product);
                         setSelectedLotId(product.cannabisDetails?.activeLotId || '');
@@ -533,98 +626,70 @@ export const POSTerminal: React.FC = () => {
                         addToCart(product, 1);
                       }
                     }}
-                    className={`group bg-white border rounded-2xl p-3 flex flex-col justify-between transition-all duration-200 cursor-pointer relative overflow-hidden shadow-xs ${
+                    className={`group min-w-0 border border-slate-200 rounded-2xl overflow-hidden flex flex-col text-left transition ${focusRing} ${
                       isUnavailable
-                        ? 'border-slate-200 opacity-60 cursor-not-allowed bg-slate-50'
-                        : 'border-slate-200 hover:border-emerald-500/60 hover:shadow-md'
+                        ? 'bg-slate-50 opacity-60 cursor-not-allowed'
+                        : 'bg-white hover:border-emerald-500 hover:shadow-md cursor-pointer'
                     }`}
                   >
-                    {/* Badge Tags */}
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 font-semibold">
-                        {product.code}
-                      </span>
-                      {isDisabled ? (
-                        <span className="bg-slate-200 text-slate-700 border border-slate-300 text-[10px] px-1.5 py-0.5 rounded font-bold">
-                          ⚪ ระงับการขาย
-                        </span>
-                      ) : isOutOfStock ? (
-                        <span className="bg-rose-100 text-rose-800 border border-rose-200 text-[10px] px-1.5 py-0.5 rounded font-bold">
-                          🔴 สินค้าหมด
-                        </span>
-                      ) : product.category === 'cannabis' ? (
-                        <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] px-1.5 py-0.5 rounded font-semibold">
-                          THC {product.cannabisDetails?.thcPercent}%
-                        </span>
-                      ) : product.category === 'kratom' ? (
-                        <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] px-1.5 py-0.5 rounded font-semibold">
-                          Batch อย.
-                        </span>
-                      ) : product.category === 'food' ? (
-                        <span className="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] px-1.5 py-0.5 rounded font-semibold">
-                          ครัวร้อน
-                        </span>
-                      ) : null}
-                    </div>
+                    <ProductImage src={product.image} />
 
-                    {/* Product Image & Info */}
-                    <div className="flex space-x-2.5 items-center my-1">
-                      {product.image ? (
-                        <img
-                          src={product.image}
-                          alt={product.name}
-                          className="w-14 h-14 rounded-xl object-cover border border-slate-200 flex-shrink-0"
-                        />
-                      ) : (
-                        <div className="w-14 h-14 bg-slate-100 rounded-xl flex items-center justify-center border border-slate-200 text-slate-400 flex-shrink-0">
-                          <Package className="w-6 h-6" />
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <h4 className="text-xs font-bold text-slate-800 truncate group-hover:text-emerald-700 transition">
-                          {product.name}
-                        </h4>
-                        {product.cannabisDetails?.strain && (
-                          <p className="text-[10px] text-emerald-700 truncate font-medium">
-                            {product.cannabisDetails.strain}
-                          </p>
-                        )}
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          คงเหลือ:{' '}
-                          <span
-                            className={`font-semibold ${
-                              product.stockQuantity < product.minStockAlert
-                                ? 'text-amber-600'
-                                : 'text-slate-700'
-                            }`}
-                          >
-                            {product.stockQuantity} {product.stockUnit}
+                    <span className="w-full flex-1 flex flex-col gap-1 p-3">
+                      {/* Code & status badge */}
+                      <span className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="text-xs font-mono text-slate-500">{product.code}</span>
+                        {isDisabled ? (
+                          <span className={`${badge} bg-slate-200 text-slate-700 border-slate-300`}>⚪ ระงับการขาย</span>
+                        ) : isOutOfStock ? (
+                          <span className={`${badge} bg-rose-50 text-rose-800 border-rose-200`}>🔴 สินค้าหมด</span>
+                        ) : product.category === 'cannabis' ? (
+                          <span className={`${badge} bg-emerald-50 text-emerald-700 border-emerald-200`}>
+                            THC {product.cannabisDetails?.thcPercent}%
                           </span>
-                        </p>
-                      </div>
-                    </div>
+                        ) : product.category === 'kratom' ? (
+                          <span className={`${badge} bg-blue-50 text-blue-700 border-blue-200`}>Batch อย.</span>
+                        ) : product.category === 'food' ? (
+                          <span className={`${badge} bg-amber-50 text-amber-700 border-amber-200`}>ครัวร้อน</span>
+                        ) : null}
+                      </span>
 
-                    {/* Price & Action */}
-                    <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between">
-                      <div>
-                        <span className="text-sm font-extrabold text-emerald-700">
-                          ฿{product.price.toLocaleString()}
+                      <span className="text-sm font-semibold leading-5 min-h-10 line-clamp-2 text-slate-900">
+                        {product.name}
+                      </span>
+                      {product.cannabisDetails?.strain && (
+                        <span className="block truncate text-xs font-medium text-emerald-800">
+                          {product.cannabisDetails.strain}
                         </span>
-                        <span className="text-[10px] text-slate-400"> /{product.stockUnit}</span>
-                      </div>
+                      )}
+                      <span className="text-xs text-slate-500">
+                        คงเหลือ:{' '}
+                        <span
+                          className={`font-semibold ${
+                            product.stockQuantity < product.minStockAlert ? 'text-amber-800' : 'text-slate-700'
+                          }`}
+                        >
+                          {product.stockQuantity} {product.stockUnit}
+                        </span>
+                      </span>
 
-                      <button
-                        disabled={isUnavailable}
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition shadow-xs ${
-                          isUnavailable
-                            ? 'bg-slate-100 text-slate-400'
-                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        }`}
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+                      {/* Price & add (the whole card is the target) */}
+                      <span className="mt-auto pt-2 flex items-center justify-between gap-2">
+                        <span className="min-w-0">
+                          <span className="text-base font-bold text-emerald-800">฿{product.price.toLocaleString()}</span>
+                          <span className="text-xs text-slate-500"> /{product.stockUnit}</span>
+                        </span>
+                        <span
+                          data-testid="add-icon"
+                          aria-hidden="true"
+                          className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition ${
+                            isUnavailable ? 'bg-slate-100 text-slate-400' : 'bg-emerald-600 group-hover:bg-emerald-700 text-white'
+                          }`}
+                        >
+                          <Plus className="w-5 h-5" />
+                        </span>
+                      </span>
+                    </span>
+                  </button>
                 );
               })}
             </div>

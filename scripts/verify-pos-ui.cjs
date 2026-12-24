@@ -24,24 +24,53 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${!ok && detail ? ` -- ${detail}` : ''}`);
 };
 
-/** Logs in on a fresh browser context; `shopName` overrides the stored setting. */
-async function openPos(browser, { viewport, dark = false, shopName }) {
+const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+<rect width="400" height="300" fill="#d9c7a3"/><circle cx="200" cy="160" r="110" fill="#f6f1e6"/>
+<circle cx="170" cy="140" r="48" fill="#5d8a4a"/><circle cx="240" cy="175" r="55" fill="#c4713b"/></svg>`;
+
+/**
+ * Logs in on a fresh browser context. `shopName`, `manyCategories` and `stockCases` edit the
+ * data mirrored to localStorage; product images are aborted unless `pictures` is set.
+ */
+async function openPos(browser, { viewport, dark = false, shopName, pictures, manyCategories, stockCases }) {
   const context = await browser.newContext({ viewport });
   await context.route(
-    (u) => u.host === 'localhost:54321' || u.host === 'images.unsplash.com',
+    (u) => u.host === 'localhost:54321',
     (route) => route.abort()
+  );
+  await context.route(
+    (u) => u.host === 'images.unsplash.com',
+    (route) => (pictures ? route.fulfill({ contentType: 'image/svg+xml', body: PICTURE }) : route.abort())
   );
   await context.addInitScript((d) => localStorage.setItem('pos_app_dark_mode', String(d)), dark);
   const page = await context.newPage();
   await page.goto(url);
   const userField = page.locator('input[type="text"]');
   await userField.waitFor();
-  if (shopName !== undefined) {
-    await page.evaluate((name) => {
-      const key = 'THAI_MULTI_POS_2026_settings';
-      const settings = JSON.parse(localStorage.getItem(key));
-      localStorage.setItem(key, JSON.stringify({ ...settings, shopName: name }));
-    }, shopName);
+  if (shopName !== undefined || manyCategories || stockCases) {
+    await page.evaluate(({ name, many, stock }) => {
+      const edit = (key, change) => {
+        const full = `THAI_MULTI_POS_2026_${key}`;
+        const data = JSON.parse(localStorage.getItem(full));
+        localStorage.setItem(full, JSON.stringify(change(data)));
+      };
+      edit('settings', (settings) => {
+        if (name !== null) settings.shopName = name;
+        if (many) {
+          for (let i = 1; i <= 15; i++) {
+            settings.businesses.push({ ...settings.businesses[0], id: `extra-${i}`, shortName: `หมวดเสริม ${i}` });
+          }
+        }
+        return settings;
+      });
+      if (stock) {
+        edit('products', (products) =>
+          products.map((p) =>
+            p.code === 'FOD-002' ? { ...p, stockQuantity: 0 } : p.code === 'FOD-003' ? { ...p, image: '' } : p
+          )
+        );
+      }
+    }, { name: shopName ?? null, many: !!manyCategories, stock: !!stockCases });
     await page.reload();
   }
   await userField.fill(username);
@@ -137,6 +166,162 @@ async function checkNameGoesHome(page, label) {
   check(`${label}: clicking the shop name goes to POS`, home === 1, current);
 }
 
+const cartCount = async (page) => parseInt(await page.getByText(/^\d+ รายการ$/).innerText(), 10);
+const card = (page, code) => page.getByTestId('product-card').filter({ hasText: code });
+const isFocused = (locator) => locator.evaluate((el) => el === document.activeElement);
+const moreButton = (page) => page.getByRole('button', { name: 'เพิ่มเติม' });
+const MORE_ITEMS = ['ประวัติบิล/คืนสินค้า', 'เมนูด่วน', 'เพิ่มเมนู', 'คีย์ลัด'];
+
+async function checkMoreMenu(page, label) {
+  const button = moreButton(page);
+  const visible = (await button.count()) === 1 && (await button.isVisible());
+  check(`${label}: "เพิ่มเติม" button is visible`, visible);
+  if (!visible) return;
+  const menu = page.getByTestId('more-menu');
+
+  await button.click();
+  for (const item of MORE_ITEMS) {
+    check(`${label}: more menu has "${item}"`, (await menu.getByRole('button', { name: item }).count()) === 1);
+  }
+  const box = await menu.boundingBox();
+  const { width, height } = page.viewportSize();
+  check(
+    `${label}: more menu fits the screen`,
+    box.x >= 0 && box.x + box.width <= width && box.y + box.height <= height,
+    JSON.stringify(box)
+  );
+  await page.waitForTimeout(250);
+  await shot(page, `${label}-more`);
+
+  await page.keyboard.press('Escape');
+  check(`${label}: Escape closes the more menu`, (await menu.count()) === 0);
+  await button.click();
+  await page.mouse.click(5, height - 5);
+  check(`${label}: click outside closes the more menu`, (await menu.count()) === 0);
+
+  // Choosing an item closes the menu and opens its window
+  await button.click();
+  await menu.getByRole('button', { name: 'คีย์ลัด' }).click();
+  const help = page.getByRole('heading', { name: /คีย์ลัด/ });
+  check(`${label}: choosing an item closes the menu`, (await menu.count()) === 0);
+  check(`${label}: "คีย์ลัด" opens the shortcut list`, (await help.count()) > 0);
+  await page.keyboard.press('Escape');
+  check(`${label}: Escape closes the shortcut list`, (await help.count()) === 0);
+
+  // A window opened by a shortcut lies above the menu: the menu must not stay open under it
+  await button.click();
+  await page.keyboard.press('F1');
+  check(`${label}: a shortcut window closes the more menu`, (await menu.count()) === 0);
+  await page.waitForTimeout(100); // let the key listener pick up the new state
+  await page.keyboard.press('Escape');
+  check(`${label}: one Escape then closes that window`, (await help.count()) === 0);
+}
+
+async function checkShortcuts(page, label) {
+  await page.keyboard.press('F2');
+  check(`${label}: F2 focuses the search box`, await isFocused(page.getByPlaceholder(/ค้นหาชื่อสินค้า/)));
+  await page.keyboard.press('F3');
+  check(`${label}: F3 focuses the barcode box`, await isFocused(page.getByPlaceholder(/สแกน Barcode/)));
+  await page.keyboard.press('Alt+2');
+  const first = page.getByTestId('category-row').getByRole('button').nth(1);
+  check(
+    `${label}: Alt+2 selects the first category`,
+    (await first.count()) === 1 && (await first.getAttribute('aria-pressed')) === 'true'
+  );
+  await page.keyboard.press('Alt+1');
+}
+
+async function checkCards(page, label, columns) {
+  const cards = page.getByTestId('product-card');
+  const found = await cards.count();
+  check(`${label}: product cards are shown`, found > 4, `found ${found}`);
+  if (found <= 4) return;
+
+  const tops = await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  const perRow = tops.filter((top) => top === tops[0]).length;
+  check(`${label}: ${columns} cards per row`, perRow === columns, `got ${perRow}`);
+  await page.waitForTimeout(500); // image load errors arrive asynchronously
+  const broken = await cards.locator('img').evaluateAll((els) => els.filter((el) => el.complete && !el.naturalWidth).length);
+  check(`${label}: no broken images`, broken === 0, `${broken} broken`);
+  check(
+    `${label}: failed image shows the placeholder`,
+    (await card(page, 'FOD-001').getByTestId('image-placeholder').count()) === 1
+  );
+  check(
+    `${label}: missing image shows the placeholder`,
+    (await card(page, 'FOD-003').getByTestId('image-placeholder').count()) === 1
+  );
+  const plus = await card(page, 'FOD-001').getByTestId('add-icon').boundingBox();
+  check(`${label}: + button is 36px`, Math.round(plus.width) === 36 && Math.round(plus.height) === 36, JSON.stringify(plus));
+
+  const barcode = page.getByPlaceholder(/สแกน Barcode/);
+  const start = await cartCount(page);
+  await card(page, 'FOD-002').click({ force: true });
+  check(`${label}: sold-out product cannot be added`, (await cartCount(page)) === start);
+
+  await barcode.fill('FOD-004');
+  await barcode.press('Enter');
+  check(`${label}: barcode + Enter adds to the cart`, (await cartCount(page)) === start + 1);
+
+  await card(page, 'FOD-001').click();
+  await page.keyboard.press('Enter');
+  const quantities = await page.evaluate(() => document.body.innerText.includes('กะเพราหมูสับ'));
+  check(`${label}: clicking a card adds it`, quantities && (await cartCount(page)) === start + 2);
+  check(
+    `${label}: a mouse click leaves no card focused (scanner Enter is harmless)`,
+    await page.evaluate(() => !document.activeElement.closest('[data-testid="product-card"]'))
+  );
+
+  await card(page, 'FOD-003').focus();
+  await page.keyboard.press('Enter');
+  check(`${label}: Enter on a focused card adds it`, (await cartCount(page)) === start + 3);
+
+  await card(page, 'CNB-001').click();
+  const picker = page.getByRole('heading', { name: /ระบุน้ำหนักกัญชา/ });
+  check(`${label}: cannabis card opens the weight picker`, (await picker.count()) === 1);
+  await page.keyboard.press('Escape');
+}
+
+async function checkCategories(page, label) {
+  const row = page.getByTestId('category-row');
+  if ((await row.count()) !== 1) return check(`${label}: category row exists`, false);
+  const size = () =>
+    row.evaluate((el) => ({
+      scrolls: el.scrollWidth > el.clientWidth,
+      height: el.getBoundingClientRect().height,
+      pageWide: document.documentElement.scrollWidth > innerWidth,
+    }));
+  const before = await size();
+  check(`${label}: many categories stay on one scrolling row`, before.scrolls && before.height <= 64, JSON.stringify(before));
+  check(`${label}: page does not scroll sideways`, !before.pageWide);
+  await page.keyboard.press('Alt+9');
+  await page.waitForTimeout(100);
+  const inView = await row.evaluate((el) => {
+    const chip = el.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return chip.left >= box.left - 0.5 && chip.right <= box.right + 0.5;
+  });
+  check(`${label}: Alt+9 scrolls the chosen category into view`, inView);
+  await shot(page, `${label}-categories`);
+}
+
+async function checkCashier(page, label) {
+  await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
+  await page.getByTestId('user-menu').locator('button[aria-pressed]', { hasText: 'cashier' }).first().click();
+  if ((await moreButton(page).count()) !== 1) return check(`${label}: cashier more menu`, false, 'no button');
+  await moreButton(page).click();
+  const menu = page.getByTestId('more-menu');
+  for (const item of ['ประวัติบิล/คืนสินค้า', 'เพิ่มเมนู']) {
+    const text = await menu.getByRole('button', { name: item }).innerText();
+    check(`${label}: cashier sees the PIN hint on "${item}"`, text.includes('PIN'), text);
+  }
+  await page.waitForTimeout(250);
+  await shot(page, `${label}-more`);
+  await menu.getByRole('button', { name: 'เพิ่มเมนู' }).click();
+  const auth = page.getByText('อนุมัติสร้างสินค้า / แก้ไขราคา');
+  check(`${label}: cashier "เพิ่มเมนู" asks for a manager`, (await auth.count()) > 0);
+}
+
 (async () => {
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
@@ -152,6 +337,32 @@ async function checkNameGoesHome(page, label) {
         await checkNameGoesHome(page, label);
         await context.close();
       }
+
+      const columns = size === 'desktop' ? 4 : 2;
+      for (const dark of [false, true]) {
+        const label = `${size}-${dark ? 'dark' : 'light'}`;
+        const catalog = await openPos(browser, { viewport, dark, stockCases: true });
+        await checkMoreMenu(catalog.page, label);
+        if (!dark) {
+          await checkShortcuts(catalog.page, label);
+          await checkCards(catalog.page, label, columns);
+        }
+        await catalog.context.close();
+
+        const pictured = await openPos(browser, { viewport, dark, stockCases: true, pictures: true });
+        await pictured.page.locator('[data-testid="product-card"] img').first().waitFor();
+        await pictured.page.waitForTimeout(500);
+        await shot(pictured.page, `${label}-pictures`);
+        await pictured.context.close();
+
+        const cashier = await openPos(browser, { viewport, dark });
+        await checkCashier(cashier.page, `${label}-cashier`);
+        await cashier.context.close();
+      }
+
+      const crowded = await openPos(browser, { viewport, manyCategories: true });
+      await checkCategories(crowded.page, `${size}-many`);
+      await crowded.context.close();
 
       const names = {
         'long-name': 'ร้านสมุนไพรและเครื่องดื่มเพื่อสุขภาพครบวงจร สาขาสุขุมวิท '.repeat(3),
