@@ -2,6 +2,7 @@
 // Usage: node scripts/verify-pos-ui.cjs <url> <outDir>
 const fs = require('fs');
 const path = require('path');
+const { AsyncLocalStorage } = require('async_hooks');
 const { chromium } = require('playwright');
 
 const [url, outDir] = process.argv.slice(2);
@@ -19,10 +20,35 @@ const seed = fs.readFileSync(path.join(__dirname, '../src/data/initialData.ts'),
 const [, username, password] = seed.match(/username: '(admin)', password: '([^']+)'/);
 
 let failures = 0;
+const caseOutput = new AsyncLocalStorage(); // lines of the case that is running
 const check = (name, ok, detail = '') => {
   if (!ok) failures++;
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${!ok && detail ? ` -- ${detail}` : ''}`);
+  caseOutput.getStore().push(`${ok ? 'PASS' : 'FAIL'} ${name}${!ok && detail ? ` -- ${detail}` : ''}`);
 };
+
+/** Runs independent cases a few at a time and prints their results in list order. */
+async function runCases(cases, limit = 4) {
+  const results = [];
+  let next = 0;
+  let printed = 0;
+  const worker = async () => {
+    while (next < cases.length) {
+      const index = next++;
+      const { name, run } = cases[index];
+      const lines = [];
+      await caseOutput.run(lines, async () => {
+        try {
+          await run();
+        } catch (error) {
+          check(`${name}: runs to the end`, false, error.message);
+        }
+      });
+      results[index] = lines;
+      for (; results[printed]; printed++) results[printed].forEach((line) => console.log(line));
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+}
 
 const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
 <rect width="400" height="300" fill="#d9c7a3"/><circle cx="200" cy="160" r="110" fill="#f6f1e6"/>
@@ -181,6 +207,8 @@ async function checkNameGoesHome(page, label) {
 const cartCount = async (page) => parseInt(await page.getByText(/^\d+ รายการ$/).innerText(), 10);
 const card = (page, code) => page.getByTestId('product-card').filter({ hasText: code });
 const isFocused = (locator) => locator.evaluate((el) => el === document.activeElement);
+/** Waits for the locator to disappear; false if it is still there after a second. */
+const isGone = (locator) => locator.waitFor({ state: 'detached', timeout: 1000 }).then(() => true, () => false);
 const moreButton = (page) => page.getByRole('button', { name: 'เพิ่มเติม' });
 const MORE_ITEMS = ['ประวัติบิล/คืนสินค้า', 'เมนูด่วน', 'เพิ่มเมนู', 'คีย์ลัด'];
 
@@ -219,6 +247,25 @@ async function checkMoreMenu(page, label) {
   check(`${label}: "คีย์ลัด" opens the shortcut list`, (await help.count()) > 0);
   await page.keyboard.press('Escape');
   check(`${label}: Escape closes the shortcut list`, (await help.count()) === 0);
+
+  // Focus: a mouse click leaves the button unfocused (scanner Enter), a keyboard pick returns to it
+  await button.click();
+  await button.click();
+  check(`${label}: a mouse click does not leave "เพิ่มเติม" focused`, !(await isFocused(button)));
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await menu.getByRole('button', { name: 'คีย์ลัด' }).focus();
+  await page.keyboard.press('Enter');
+  await help.waitFor();
+  check(`${label}: a keyboard pick returns focus to "เพิ่มเติม"`, await isFocused(button));
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Escape');
+  await isGone(help);
+
+  await button.focus();
+  await page.keyboard.press('Enter');
+  for (let i = 0; i <= MORE_ITEMS.length; i++) await page.keyboard.press('Tab');
+  check(`${label}: tabbing out closes the more menu`, await isGone(menu));
 
   // A window opened by a shortcut lies above the menu: the menu must not stay open under it
   await button.click();
@@ -263,6 +310,19 @@ async function checkCards(page, label, columns) {
     `${label}: missing image shows the placeholder`,
     (await card(page, 'FOD-003').getByTestId('image-placeholder').count()) === 1
   );
+  const gap = await page.evaluate(() => {
+    const chip = document.querySelector('[data-testid="category-row"] button').getBoundingClientRect();
+    return document.querySelector('[data-testid="product-card"]').getBoundingClientRect().top - chip.bottom;
+  });
+  check(`${label}: space between categories and cards`, gap >= 12, `${gap}px`);
+  const innerScroll = await cards.first().evaluate((el) => {
+    for (let box = el.parentElement; box !== document.body; box = box.parentElement) {
+      if (box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY === 'auto') return true;
+    }
+    return false;
+  });
+  const isDesktop = page.viewportSize().width >= 1024;
+  check(`${label}: ${isDesktop ? 'products scroll in their own box' : 'the page scrolls the products'}`, innerScroll === isDesktop);
   const plus = await card(page, 'FOD-001').getByTestId('add-icon').boundingBox();
   check(`${label}: + button is 36px`, Math.round(plus.width) === 36 && Math.round(plus.height) === 36, JSON.stringify(plus));
 
@@ -277,8 +337,7 @@ async function checkCards(page, label, columns) {
 
   await card(page, 'FOD-001').click();
   await page.keyboard.press('Enter');
-  const quantities = await page.evaluate(() => document.body.innerText.includes('กะเพราหมูสับ'));
-  check(`${label}: clicking a card adds it`, quantities && (await cartCount(page)) === start + 2);
+  check(`${label}: clicking a card adds it`, (await cartCount(page)) === start + 2);
   check(
     `${label}: a mouse click leaves no card focused (scanner Enter is harmless)`,
     await page.evaluate(() => !document.activeElement.closest('[data-testid="product-card"]'))
@@ -291,7 +350,9 @@ async function checkCards(page, label, columns) {
   await card(page, 'CNB-001').click();
   const picker = page.getByRole('heading', { name: /ระบุน้ำหนักกัญชา/ });
   check(`${label}: cannabis card opens the weight picker`, (await picker.count()) === 1);
+  await page.waitForTimeout(100); // let the key listener pick up the new state
   await page.keyboard.press('Escape');
+  check(`${label}: Escape closes the weight picker`, await isGone(picker));
 }
 
 async function checkCategories(page, label) {
@@ -334,61 +395,70 @@ async function checkCashier(page, label) {
   check(`${label}: cashier "เพิ่มเมนู" asks for a manager`, (await auth.count()) > 0);
 }
 
-(async () => {
-  fs.mkdirSync(outDir, { recursive: true });
-  const browser = await chromium.launch();
-  try {
-    for (const [size, viewport] of Object.entries(VIEWPORTS)) {
-      for (const dark of [false, true]) {
-        const label = `${size}-${dark ? 'dark' : 'light'}`;
-        const { context, page } = await openPos(browser, { viewport, dark });
+/** Every case logs in on its own browser context, so cases can run side by side. */
+function listCases(browser) {
+  const cases = [];
+  const add = (name, options, run) =>
+    cases.push({
+      name,
+      run: async () => {
+        const { context, page } = await openPos(browser, options);
+        try {
+          await run(page, name);
+        } finally {
+          await context.close();
+        }
+      },
+    });
+
+  for (const [size, viewport] of Object.entries(VIEWPORTS)) {
+    const columns = size === 'desktop' ? 4 : 2;
+    for (const dark of [false, true]) {
+      const label = `${size}-${dark ? 'dark' : 'light'}`;
+      add(label, { viewport, dark }, async (page) => {
         await shot(page, label);
         await checkLayout(page, label);
         await checkUserMenu(page, label);
         await checkInfoModal(page, label);
         await checkNameGoesHome(page, label);
-        await context.close();
-      }
-
-      const columns = size === 'desktop' ? 4 : 2;
-      for (const dark of [false, true]) {
-        const label = `${size}-${dark ? 'dark' : 'light'}`;
-        const catalog = await openPos(browser, { viewport, dark, stockCases: true });
-        await checkMoreMenu(catalog.page, label);
+      });
+      add(label, { viewport, dark, stockCases: true }, async (page) => {
+        await checkMoreMenu(page, label);
         if (!dark) {
-          await checkShortcuts(catalog.page, label);
-          await checkCards(catalog.page, label, columns);
+          await checkShortcuts(page, label);
+          await checkCards(page, label, columns);
         }
-        await catalog.context.close();
+      });
+      add(label, { viewport, dark, stockCases: true, pictures: true }, async (page) => {
+        await page.locator('[data-testid="product-card"] img').first().waitFor();
+        await page.waitForTimeout(500);
+        await shot(page, `${label}-pictures`);
+      });
+      add(`${label}-cashier`, { viewport, dark }, checkCashier);
+    }
 
-        const pictured = await openPos(browser, { viewport, dark, stockCases: true, pictures: true });
-        await pictured.page.locator('[data-testid="product-card"] img').first().waitFor();
-        await pictured.page.waitForTimeout(500);
-        await shot(pictured.page, `${label}-pictures`);
-        await pictured.context.close();
+    add(`${size}-many`, { viewport, manyCategories: true }, checkCategories);
 
-        const cashier = await openPos(browser, { viewport, dark });
-        await checkCashier(cashier.page, `${label}-cashier`);
-        await cashier.context.close();
-      }
-
-      const crowded = await openPos(browser, { viewport, manyCategories: true });
-      await checkCategories(crowded.page, `${size}-many`);
-      await crowded.context.close();
-
-      const names = {
-        'long-name': 'ร้านสมุนไพรและเครื่องดื่มเพื่อสุขภาพครบวงจร สาขาสุขุมวิท '.repeat(3),
-        'empty-name': '',
-      };
-      for (const [kind, shopName] of Object.entries(names)) {
-        const label = `${size}-${kind}`;
-        const { context, page } = await openPos(browser, { viewport, shopName });
+    const names = {
+      'long-name': 'ร้านสมุนไพรและเครื่องดื่มเพื่อสุขภาพครบวงจร สาขาสุขุมวิท '.repeat(3),
+      'empty-name': '',
+    };
+    for (const [kind, shopName] of Object.entries(names)) {
+      add(`${size}-${kind}`, { viewport, shopName }, async (page, label) => {
         await shot(page, label);
         await checkLayout(page, label);
         await checkShopName(page, label, shopName || 'THAI MULTI BUSINESS POS');
-        await context.close();
-      }
+      });
     }
+  }
+  return cases;
+}
+
+(async () => {
+  fs.mkdirSync(outDir, { recursive: true });
+  const browser = await chromium.launch();
+  try {
+    await runCases(listCases(browser));
   } finally {
     await browser.close();
   }

@@ -186,7 +186,10 @@ export const POSTerminal: React.FC = () => {
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selectedCategory]);
 
-  const chooseFromMoreMenu = (action: () => void) => {
+  const chooseFromMoreMenu = (e: React.MouseEvent, action: () => void) => {
+    // Keyboard pick (detail 0): the item disappears, so return focus to its button.
+    // Not after a mouse click, or a scanner's Enter would press the button.
+    if (e.detail === 0) moreButtonRef.current?.focus();
     setIsMoreMenuOpen(false);
     action();
   };
@@ -198,6 +201,19 @@ export const POSTerminal: React.FC = () => {
       setIsAddMenuModalOpen(true);
     }
   };
+
+  // Category row, also switched with Alt+1-9
+  const categories = [
+    { id: 'all', label: 'ทั้งหมด', icon: '', count: products.length },
+    ...(businesses || [])
+      .filter((b) => b.enabled)
+      .map((b) => ({
+        id: b.id,
+        label: b.shortName || b.name,
+        icon: b.icon || '📦',
+        count: products.filter((p) => p.category === b.id).length,
+      })),
+  ];
 
   // Filter Products
   const filteredProducts = (products || []).filter((p) => {
@@ -339,13 +355,10 @@ export const POSTerminal: React.FC = () => {
       // 8. Category Switching: Alt + 1-9
       if (e.altKey && ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(e.key)) {
         e.preventDefault();
-        const activeBusinesses = (businesses || []).filter((b) => b.enabled);
-        const categories: string[] = ['all', ...activeBusinesses.map((b) => b.id)];
-        const catLabels = ['ทั้งหมด', ...activeBusinesses.map((b) => `${b.icon || '📦'} ${b.shortName || b.name}`)];
-        const index = parseInt(e.key, 10) - 1;
-        if (categories[index] !== undefined) {
-          setSelectedCategory(categories[index]);
-          triggerShortcutToast(`📂 [Alt+${e.key}] หมวด: ${catLabels[index]}`);
+        const category = categories[parseInt(e.key, 10) - 1];
+        if (category) {
+          setSelectedCategory(category.id);
+          triggerShortcutToast(`📂 [Alt+${e.key}] หมวด: ${`${category.icon} ${category.label}`.trim()}`);
         }
         return;
       }
@@ -391,6 +404,7 @@ export const POSTerminal: React.FC = () => {
     isCameraScannerOpen,
     isAddMenuModalOpen,
     clearCart,
+    businesses,
   ]);
 
   // Barcode Handler
@@ -430,7 +444,7 @@ export const POSTerminal: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[calc(100vh-8rem)]">
       {/* LEFT & CENTER: Product Catalog & Category Nav (7 Cols) */}
-      <div className="min-w-0 lg:col-span-7 flex flex-col space-y-3">
+      <div className="min-w-0 lg:col-span-7 flex flex-col gap-3">
         {/* Search, barcode scanner and secondary actions */}
         <div className="bg-white border border-slate-200 p-3 rounded-2xl flex flex-wrap items-center gap-2">
           {/* Search Input with Hotkey Ref */}
@@ -486,11 +500,21 @@ export const POSTerminal: React.FC = () => {
           </form>
 
           {/* Secondary actions */}
-          <div className="relative shrink-0" ref={moreMenuRef}>
+          <div
+            className="relative shrink-0"
+            ref={moreMenuRef}
+            onBlur={(e) => {
+              // Focus moved to something outside the menu (e.g. Tab)
+              if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setIsMoreMenuOpen(false);
+            }}
+          >
             <button
               ref={moreButtonRef}
               type="button"
-              onClick={() => setIsMoreMenuOpen((open) => !open)}
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur(); // a scanner's Enter must not press it again
+                setIsMoreMenuOpen((open) => !open);
+              }}
               className={`h-11 min-w-11 px-3 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center gap-2 text-sm font-semibold transition cursor-pointer ${focusRing}`}
               title="เพิ่มเติม"
               aria-label="เพิ่มเติม"
@@ -507,7 +531,7 @@ export const POSTerminal: React.FC = () => {
               >
                 <button
                   type="button"
-                  onClick={() => chooseFromMoreMenu(() => setIsOrderHistoryOpen(true))}
+                  onClick={(e) => chooseFromMoreMenu(e, () => setIsOrderHistoryOpen(true))}
                   className={moreMenuRow}
                   title="ประวัติบิล / คืนสินค้า / ขอเงินคืน (Refund)"
                 >
@@ -522,7 +546,7 @@ export const POSTerminal: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => chooseFromMoreMenu(() => setIsQuickActionsModalOpen(true))}
+                  onClick={(e) => chooseFromMoreMenu(e, () => setIsQuickActionsModalOpen(true))}
                   className={moreMenuRow}
                   title="เมนูด่วนหน้าร้าน POS (F4 / Alt+Q)"
                 >
@@ -533,7 +557,7 @@ export const POSTerminal: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => chooseFromMoreMenu(handleOpenAddMenu)}
+                  onClick={(e) => chooseFromMoreMenu(e, handleOpenAddMenu)}
                   className={moreMenuRow}
                   title={currentUser?.role === 'cashier' ? 'เพิ่มเมนูใหม่ (ต้องใช้รหัส PIN ผู้จัดการอนุมัติ)' : 'เพิ่มเมนู / สินค้าใหม่พร้อมรูปภาพ'}
                 >
@@ -548,7 +572,7 @@ export const POSTerminal: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => chooseFromMoreMenu(() => setIsShortcutsModalOpen(true))}
+                  onClick={(e) => chooseFromMoreMenu(e, () => setIsShortcutsModalOpen(true))}
                   className={moreMenuRow}
                   title="ดูรายการคีย์ลัดทั้งหมด (F1 หรือ ?)"
                 >
@@ -563,17 +587,7 @@ export const POSTerminal: React.FC = () => {
 
         {/* Categories: a single row that scrolls sideways */}
         <div ref={categoryRowRef} data-testid="category-row" className="flex gap-2 overflow-x-auto p-1 -m-1 scroll-px-1">
-          {[
-            { id: 'all', label: 'ทั้งหมด', icon: null, count: products.length },
-            ...(businesses || [])
-              .filter((b) => b.enabled)
-              .map((b) => ({
-                id: b.id,
-                label: b.shortName || b.name,
-                icon: b.icon || '📦',
-                count: products.filter((p) => p.category === b.id).length,
-              })),
-          ].map((category, idx) => {
+          {categories.map((category, idx) => {
             const isSelected = selectedCategory === category.id;
             return (
               <button
@@ -597,7 +611,7 @@ export const POSTerminal: React.FC = () => {
         </div>
 
         {/* Product Catalog Grid */}
-        <div className="flex-1 overflow-y-auto p-1 -mx-1 max-h-[calc(100vh-16rem)]">
+        <div className="flex-1 p-1 -mx-1 lg:overflow-y-auto lg:max-h-[calc(100vh-16rem)]">
           {filteredProducts.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
               <Package className="w-12 h-12 text-slate-300 mx-auto mb-3" />
