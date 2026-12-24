@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { usePOS } from '../../context/POSContext';
 import { Product, BusinessCategory, Customer } from '../../types';
 import {
@@ -14,16 +15,16 @@ import {
   ShieldCheck,
   CreditCard,
   QrCode,
-  DollarSign,
   ArrowRight,
   Barcode,
   Camera,
   Sparkles,
-  FileText,
+  ShoppingCart,
   AlertCircle,
   Tag,
   Keyboard,
   HelpCircle,
+  ChevronDown,
   Command,
   CornerDownLeft,
   X,
@@ -52,8 +53,11 @@ const focusRing = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-em
 const toolbarInput = 'w-full h-11 bg-slate-50 text-slate-800 text-sm rounded-xl border border-slate-200 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 placeholder-slate-400 transition';
 const inputKeyHint = 'absolute right-2 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-500 bg-white border border-slate-200 px-1.5 rounded pointer-events-none hidden sm:inline-block';
 const moreMenuRow = `w-full min-h-11 px-3 rounded-xl flex items-center gap-3 text-sm font-medium text-left text-slate-700 hover:bg-slate-100 transition cursor-pointer ${focusRing}`;
+const quantityButton = `w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer ${focusRing}`;
 const pinHint = 'text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 flex items-center gap-1';
 const badge = 'text-xs font-semibold whitespace-nowrap px-1.5 py-0.5 rounded-md border';
+// From lg up: screen height less the header, main's padding and the footer, so page and cart both fit
+const columnHeight = 'lg:h-[calc(100dvh-10.25rem)] lg:min-h-96';
 
 /** Product picture with a neutral placeholder when it is missing or fails to load. */
 const ProductImage: React.FC<{ src?: string }> = ({ src }) => {
@@ -110,6 +114,11 @@ export const POSTerminal: React.FC = () => {
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Below lg the cart is a sheet opened from the bottom bar (never open from lg up)
+  const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
+  const cartPanelRef = useRef<HTMLElement>(null);
+  const cartBarRef = useRef<HTMLButtonElement>(null);
 
   // Keyboard shortcut feedback toast & modal
   const [shortcutToast, setShortcutToast] = useState<string | null>(null);
@@ -176,8 +185,40 @@ export const POSTerminal: React.FC = () => {
     isPromotionModalOpen;
 
   useEffect(() => {
-    if (hasOpenWindow) setIsMoreMenuOpen(false);
-  }, [hasOpenWindow]);
+    if (hasOpenWindow || isMobileCartOpen) setIsMoreMenuOpen(false);
+  }, [hasOpenWindow, isMobileCartOpen]);
+
+  // While the sheet is open: focus inside it, page behind it inert and not scrolling
+  useEffect(() => {
+    if (!isMobileCartOpen) return;
+    const header = document.querySelector('header');
+    const wideScreen = window.matchMedia('(min-width: 64rem)'); // Tailwind lg
+    const closeOnWideScreen = () => {
+      if (wideScreen.matches) setIsMobileCartOpen(false);
+    };
+
+    header?.setAttribute('inert', '');
+    document.body.style.overflow = 'hidden';
+    wideScreen.addEventListener('change', closeOnWideScreen);
+    cartPanelRef.current?.focus({ preventScroll: true });
+    return () => {
+      header?.removeAttribute('inert');
+      document.body.style.overflow = '';
+      wideScreen.removeEventListener('change', closeOnWideScreen);
+    };
+  }, [isMobileCartOpen]);
+
+  // flushSync: the element to focus must be rendered, visible and not inert first
+  const closeMobileCart = (focusRef: React.RefObject<HTMLElement | null> = cartBarRef) => {
+    flushSync(() => setIsMobileCartOpen(false));
+    focusRef.current?.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
 
   // Keep the chosen category visible in the scrolling row (e.g. after Alt+n)
   useEffect(() => {
@@ -302,6 +343,7 @@ export const POSTerminal: React.FC = () => {
         (!isInputFocused && e.key === '/')
       ) {
         e.preventDefault();
+        if (isMobileCartOpen && !hasOpenWindow) closeMobileCart(searchInputRef);
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
         triggerShortcutToast('🔍 [F2] ค้นหาเมนู / สินค้า');
@@ -314,6 +356,7 @@ export const POSTerminal: React.FC = () => {
         (isCtrlOrMeta && (e.key === 'b' || e.key === 'B'))
       ) {
         e.preventDefault();
+        if (isMobileCartOpen && !hasOpenWindow) closeMobileCart(barcodeInputRef);
         barcodeInputRef.current?.focus();
         barcodeInputRef.current?.select();
         triggerShortcutToast('🏷️ [F3] สแกน Barcode / SKU');
@@ -337,6 +380,10 @@ export const POSTerminal: React.FC = () => {
         (e.altKey && (e.key === 'c' || e.key === 'C'))
       ) {
         e.preventDefault();
+        // The select is hidden below lg until the sheet is open
+        if (!hasOpenWindow && !window.matchMedia('(min-width: 64rem)').matches) {
+          flushSync(() => setIsMobileCartOpen(true));
+        }
         customerSelectRef.current?.focus();
         triggerShortcutToast('👤 [Alt+C] เลือกลูกค้า / สมาชิก');
         return;
@@ -380,6 +427,8 @@ export const POSTerminal: React.FC = () => {
           setIsCameraScannerOpen(false);
         } else if (isAddMenuModalOpen) {
           setIsAddMenuModalOpen(false);
+        } else if (isMobileCartOpen && !hasOpenWindow) {
+          closeMobileCart();
         } else if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
@@ -389,7 +438,6 @@ export const POSTerminal: React.FC = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     };
   }, [
     cart,
@@ -405,6 +453,8 @@ export const POSTerminal: React.FC = () => {
     isAddMenuModalOpen,
     clearCart,
     businesses,
+    isMobileCartOpen,
+    hasOpenWindow,
   ]);
 
   // Barcode Handler
@@ -441,10 +491,12 @@ export const POSTerminal: React.FC = () => {
     setCustomGramWeight(1);
   };
 
+  const isCheckoutBlocked = cart.length === 0 || (hasCannabisInCart && !ageVerified);
+
   return (
-    <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[calc(100vh-8rem)]">
+    <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* LEFT & CENTER: Product Catalog & Category Nav (7 Cols) */}
-      <div className="min-w-0 lg:col-span-7 flex flex-col gap-3">
+      <div inert={isMobileCartOpen} className={`min-w-0 lg:col-span-7 flex flex-col gap-3 ${columnHeight}`}>
         {/* Search, barcode scanner and secondary actions */}
         <div className="bg-white border border-slate-200 p-3 rounded-2xl flex flex-wrap items-center gap-2">
           {/* Search Input with Hotkey Ref */}
@@ -611,7 +663,7 @@ export const POSTerminal: React.FC = () => {
         </div>
 
         {/* Product Catalog Grid */}
-        <div className="flex-1 p-1 -mx-1 lg:overflow-y-auto lg:max-h-[calc(100vh-16rem)]">
+        <div className="flex-1 p-1 -mx-1 lg:min-h-0 lg:overflow-y-auto">
           {filteredProducts.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
               <Package className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -711,290 +763,331 @@ export const POSTerminal: React.FC = () => {
         </div>
       </div>
 
-      {/* RIGHT: Cart & Checkout Panel (5 Cols) */}
-      <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between shadow-xs relative">
-        {/* Cart Header */}
-        <div>
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div className="flex items-center space-x-2">
-              <FileText className="w-5 h-5 text-emerald-600" />
-              <h3 className="font-bold text-slate-900 text-sm">รายการขาย (Cart)</h3>
-              <span className="bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded-full border border-emerald-200 font-mono font-semibold">
-                {cart.length} รายการ
-              </span>
+      {/* RIGHT: Cart & Checkout Panel (5 Cols from lg up, a bottom sheet below) */}
+      {isMobileCartOpen && (
+        <div
+          data-testid="cart-backdrop"
+          onClick={() => closeMobileCart()}
+          className="lg:hidden fixed inset-0 z-30 bg-slate-900/60"
+        />
+      )}
+      <section
+        ref={cartPanelRef}
+        data-testid="cart-panel"
+        role={isMobileCartOpen ? 'dialog' : undefined}
+        aria-modal={isMobileCartOpen || undefined}
+        aria-labelledby="cart-title"
+        tabIndex={-1}
+        className={`bg-white border border-slate-200 flex-col overflow-hidden focus:outline-none lg:col-span-5 lg:flex lg:self-start lg:sticky lg:top-20 lg:rounded-2xl ${columnHeight} ${
+          isMobileCartOpen
+            ? 'flex max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:h-[85dvh] max-lg:max-h-[calc(100dvh-4.5rem)] max-lg:rounded-t-2xl max-lg:shadow-2xl max-lg:transition-transform max-lg:duration-200 max-lg:starting:translate-y-full motion-reduce:transition-none'
+            : 'hidden'
+        }`}
+      >
+        {/* Header, member, cannabis control and items scroll together */}
+        <div data-testid="cart-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          <div className="max-lg:sticky max-lg:top-0 max-lg:z-10 bg-white border-b border-slate-100 px-4 py-3 flex items-center gap-2">
+            <div className="flex-1 min-w-0">
+              <h3 id="cart-title" className="truncate text-base font-bold text-slate-900">รายการขาย</h3>
+              <p className="text-xs text-slate-500">{cart.length} รายการ</p>
             </div>
 
-            {/* Cart Header Actions */}
-            <div className="flex items-center space-x-1.5">
-              <button
-                onClick={() => setIsPromotionModalOpen(true)}
-                className={`text-xs font-semibold flex items-center space-x-1 px-2 py-1 rounded-lg border transition ${
-                  appliedPromotions.length > 0
-                    ? 'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
-                title="เลือกหรือใส่โค้ดโปรโมชั่น"
-              >
-                <Tag className="w-3.5 h-3.5 text-amber-600" />
-                <span>โปรโมชั่น</span>
-                {appliedPromotions.length > 0 && (
-                  <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
-                    {appliedPromotions.length}
-                  </span>
-                )}
-              </button>
-
-              {cart.length > 0 && (
-                <button
-                  onClick={clearCart}
-                  className="text-xs text-rose-600 hover:text-rose-700 font-medium flex items-center space-x-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2 py-1 rounded-lg transition"
-                  title="ล้างตะกร้าสินค้า (Ctrl + Delete)"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>ล้างตะกร้า</span>
-                  <span className="text-[9px] font-mono bg-white border border-rose-300 text-rose-600 px-1 py-0.2 rounded hidden sm:inline">
-                    Ctrl+Del
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Upsell Suggestion Banner */}
-          {upsellSuggestions && upsellSuggestions.length > 0 && (
-            <div className="my-2 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-xl p-2.5 flex items-start space-x-2 text-xs">
-              <Sparkles className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <p className="font-bold text-amber-900 text-[11px]">ข้อเสนอสุดพิเศษ / โปรโมชั่นแนะนำ!</p>
-                <p className="text-amber-800 text-[11px] mt-0.5 leading-snug">
-                  {upsellSuggestions[0].message}
-                </p>
-              </div>
-              <button
-                onClick={() => setIsPromotionModalOpen(true)}
-                className="text-[10px] bg-amber-600 hover:bg-amber-700 text-white font-bold px-2 py-1 rounded-lg transition shrink-0"
-              >
-                ดูโปร
-              </button>
-            </div>
-          )}
-
-          {/* Customer Selection */}
-          <div className="my-3 flex items-center space-x-2 bg-slate-50 p-2 rounded-xl border border-slate-200 relative">
-            <UserCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-            <select
-              ref={customerSelectRef}
-              value={selectedCustomer?.id || ''}
-              onChange={(e) => {
-                const found = customers.find((c) => c.id === e.target.value);
-                setSelectedCustomer(found || null);
-              }}
-              className="bg-transparent text-slate-800 text-xs w-full focus:outline-none font-medium pr-8"
+            <button
+              type="button"
+              onClick={() => setIsPromotionModalOpen(true)}
+              className={`h-10 shrink-0 px-3 rounded-xl border flex items-center gap-1.5 text-sm font-semibold transition cursor-pointer ${focusRing} ${
+                appliedPromotions.length > 0
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+              title="เลือกหรือใส่โค้ดโปรโมชั่น"
             >
-              <option value="" className="bg-white">
-                -- เลือกลูกค้า / สมาชิก (สะสมแต้ม) --
-              </option>
-              {(customers || []).map((c) => (
-                <option key={c.id} value={c.id} className="bg-white">
-                  {c.name} ({c.phone}) - {c.points} แต้ม
-                </option>
-              ))}
-            </select>
-            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-mono text-slate-400 bg-white border border-slate-200 px-1 rounded pointer-events-none hidden sm:inline">
-              F4
-            </span>
+              <Tag className="w-4 h-4" />
+              <span>โปรโมชั่น</span>
+              {appliedPromotions.length > 0 && (
+                <span className="min-w-5 h-5 px-1 rounded-full bg-amber-700 text-white text-xs font-bold flex items-center justify-center">
+                  {appliedPromotions.length}
+                </span>
+              )}
+            </button>
+
+            {cart.length > 0 && (
+              <button
+                type="button"
+                onClick={clearCart}
+                className={`h-10 min-w-10 shrink-0 px-2.5 rounded-xl border border-slate-200 text-rose-800 hover:bg-slate-100 flex items-center justify-center gap-1.5 text-sm font-semibold transition cursor-pointer ${focusRing}`}
+                title="ล้างตะกร้าสินค้า (Ctrl + Delete)"
+                aria-label="ล้างตะกร้า"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span className="hidden sm:inline">ล้างตะกร้า</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => closeMobileCart()}
+              className={`lg:hidden w-10 h-10 shrink-0 rounded-xl text-slate-600 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer ${focusRing}`}
+              title="ปิดตะกร้า (Esc)"
+              aria-label="ปิดตะกร้า"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
-          {/* Cannabis Compliance Banner & Controls if Cannabis in Cart */}
-          {hasCannabisInCart && (
-            <div className="bg-emerald-50/90 border border-emerald-200 rounded-xl p-3 mb-3 text-xs space-y-2">
-              <div className="flex items-center justify-between text-emerald-900 font-semibold">
-                <span className="flex items-center gap-1">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  การควบคุมกัญชา 2569 (รวม {totalCannabisWeightGrams} g)
-                </span>
-                {totalCannabisWeightGrams > shopSettings.ageLimitCannabisGrams && (
-                  <span className="text-amber-700 text-[10px] flex items-center gap-1 font-bold">
-                    <AlertCircle className="w-3 h-3" /> เกิน {shopSettings.ageLimitCannabisGrams}g
-                  </span>
-                )}
+          <div className="px-4 py-3 space-y-2.5">
+            {/* Upsell Suggestion Banner */}
+            {upsellSuggestions && upsellSuggestions.length > 0 && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 flex items-center gap-2.5">
+                <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+                <div className="flex-1 min-w-0 text-xs text-amber-800">
+                  <p className="font-bold">ข้อเสนอสุดพิเศษ / โปรโมชั่นแนะนำ!</p>
+                  <p>{upsellSuggestions[0].message}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPromotionModalOpen(true)}
+                  className={`h-10 shrink-0 px-3 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold transition cursor-pointer ${focusRing}`}
+                >
+                  ดูโปร
+                </button>
               </div>
+            )}
 
-              {/* Age 20+ Checkbox */}
-              <label className="flex items-center space-x-2 text-slate-700 cursor-pointer pt-1 border-t border-emerald-200/80">
-                <input
-                  type="checkbox"
-                  checked={ageVerified}
-                  onChange={(e) => setAgeVerified(e.target.checked)}
-                  className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
-                />
-                <span className="text-[11px] font-medium">
-                  ยืนยันตรวจสอบบัตรประชาชน (อายุ 20 ปีขึ้นไป เเละไม่จำหน่ายแก่สตรีมีครรภ์)
-                </span>
-              </label>
+            {/* Customer Selection */}
+            <div className="relative">
+              <UserCheck className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <select
+                ref={customerSelectRef}
+                aria-label="เลือกลูกค้า / สมาชิก"
+                title="เลือกลูกค้า / สมาชิก (Alt+C)"
+                value={selectedCustomer?.id || ''}
+                onChange={(e) => {
+                  const found = customers.find((c) => c.id === e.target.value);
+                  setSelectedCustomer(found || null);
+                }}
+                className={`${toolbarInput} appearance-none truncate pl-9 pr-9 sm:pr-24 cursor-pointer`}
+              >
+                <option value="">-- เลือกลูกค้า / สมาชิก (สะสมแต้ม) --</option>
+                {(customers || []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.phone}) - {c.points} แต้ม
+                  </option>
+                ))}
+              </select>
+              <span className={`${inputKeyHint} mr-7`}>Alt+C</span>
+              <ChevronDown className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
 
-              {/* Patient Note / Prescription Input */}
-              <div className="pt-1 space-y-1">
+            {/* Cannabis Compliance Controls if Cannabis in Cart */}
+            {hasCannabisInCart && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-1 font-semibold text-emerald-900">
+                  <span className="flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    การควบคุมกัญชา 2569 (รวม {totalCannabisWeightGrams} g)
+                  </span>
+                  {totalCannabisWeightGrams > shopSettings.ageLimitCannabisGrams && (
+                    <span className="text-amber-800 flex items-center gap-1 font-bold">
+                      <AlertCircle className="w-4 h-4 shrink-0" /> เกิน {shopSettings.ageLimitCannabisGrams}g
+                    </span>
+                  )}
+                </div>
+
+                {/* Age 20+ Checkbox */}
+                <label className="min-h-10 flex items-center gap-2.5 text-slate-700 font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ageVerified}
+                    onChange={(e) => setAgeVerified(e.target.checked)}
+                    className={`w-5 h-5 shrink-0 rounded accent-emerald-600 cursor-pointer ${focusRing}`}
+                  />
+                  <span>ยืนยันตรวจสอบบัตรประชาชน (อายุ 20 ปีขึ้นไป เเละไม่จำหน่ายแก่สตรีมีครรภ์)</span>
+                </label>
+
+                {/* Prescription Input */}
                 <input
                   type="text"
+                  aria-label="เลขที่ใบสั่งจ่ายสมุนไพร / ใบรับรอง (ถ้ามี)"
                   placeholder="เลขที่ใบสั่งจ่ายสมุนไพร / ใบรับรอง (ถ้ามี)"
                   value={prescriptionRef}
                   onChange={(e) => setPrescriptionRef(e.target.value)}
-                  className="w-full bg-white text-slate-800 text-[11px] px-2.5 py-1.5 rounded border border-emerald-300 focus:outline-none placeholder-slate-400 font-mono"
+                  className={`${toolbarInput} px-3`}
                 />
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Cart Item List */}
-          <div className="overflow-y-auto max-h-[220px] space-y-2 pr-1">
+            {/* Cart Item List */}
             {cart.length === 0 ? (
-              <div className="text-center py-10 text-slate-400 text-xs">
-                ยังไม่มีสินค้าในตะกร้า <br /> คลิกเลือกสินค้าจากฝั่งซ้ายเพื่อคิดเงิน
+              <div className="py-10 text-center text-sm text-slate-500">
+                <ShoppingCart className="w-10 h-10 mx-auto mb-3 text-slate-300" />
+                <p className="font-semibold">ยังไม่มีสินค้าในตะกร้า</p>
+                <p className="mt-1 text-xs">คลิกเลือกสินค้าเพื่อคิดเงิน</p>
               </div>
             ) : (
-              cart.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs flex flex-col space-y-2"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h5 className="font-semibold text-slate-800">{item.productName}</h5>
-                      <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500 mt-0.5">
-                        <span>฿{item.price.toLocaleString()} /{item.unit}</span>
-                        {item.lotNumber && (
-                          <span className="text-emerald-700 font-mono bg-emerald-100 px-1 rounded border border-emerald-200 font-medium">
-                            Lot: {item.lotNumber}
+              <ul>
+                {cart.map((item) => (
+                  <li key={item.id} className="py-3 first:pt-1 last:pb-0 border-b border-slate-100 last:border-b-0 space-y-2">
+                    <div className="flex items-start gap-2">
+                      <div className="flex-1 min-w-0">
+                        <h4 className="text-sm font-semibold text-slate-900">{item.productName}</h4>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                          <span>
+                            ฿{item.price.toLocaleString()} /{item.unit}
+                          </span>
+                          {item.lotNumber && (
+                            <span className={`${badge} bg-emerald-50 text-emerald-800 border-emerald-200`}>
+                              Lot: {item.lotNumber}
+                            </span>
+                          )}
+                          {item.batchNo && (
+                            <span className={`${badge} bg-blue-50 text-blue-800 border-blue-200`}>
+                              Batch: {item.batchNo}
+                            </span>
+                          )}
+                          {item.appliedPromotionName && (
+                            <span className={`${badge} max-w-full truncate bg-amber-50 text-amber-800 border-amber-200`} title={item.appliedPromotionName}>
+                              <Tag className="inline w-3 h-3 mr-1" />
+                              {item.appliedPromotionName}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.id)}
+                        className={`w-10 h-10 -mt-1.5 -mr-2 shrink-0 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer ${focusRing}`}
+                        title="ลบรายการ"
+                        aria-label={`ลบ ${item.productName}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Quantity & line total */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => updateCartQuantity(item.id, item.quantity - 1)}
+                          className={quantityButton}
+                          aria-label={`ลดจำนวน ${item.productName}`}
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <span data-testid="cart-quantity" className="min-w-14 px-1 text-center text-sm font-semibold text-slate-900">
+                          {item.quantity} {item.unit}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
+                          className={quantityButton}
+                          aria-label={`เพิ่มจำนวน ${item.productName}`}
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-baseline justify-end gap-x-2">
+                        {item.discount > 0 && (
+                          <span className="text-xs text-rose-800 line-through">
+                            ฿{(item.price * item.quantity).toLocaleString()}
                           </span>
                         )}
-                        {item.batchNo && (
-                          <span className="text-blue-700 font-mono bg-blue-100 px-1 rounded border border-blue-200 font-medium">
-                            Batch: {item.batchNo}
-                          </span>
-                        )}
-                        {item.appliedPromotionName && (
-                          <span className="text-amber-700 font-medium bg-amber-100 px-1.5 py-0.2 rounded-md border border-amber-300 flex items-center gap-0.5">
-                            <Tag className="w-2.5 h-2.5" />
-                            {item.appliedPromotionName}
-                          </span>
-                        )}
+                        <span className="text-sm font-bold text-emerald-800">฿{item.subtotal.toLocaleString()}</span>
                       </div>
                     </div>
-
-                    <button
-                      onClick={() => removeFromCart(item.id)}
-                      className="text-slate-400 hover:text-rose-600 p-1 transition"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Quantity & Discount Controls */}
-                  <div className="flex items-center justify-between pt-1 border-t border-slate-200/60">
-                    <div className="flex items-center space-x-1">
-                      <button
-                        onClick={() => updateCartQuantity(item.id, item.quantity - 1)}
-                        className="w-6 h-6 bg-slate-200 hover:bg-slate-300 rounded text-slate-700 flex items-center justify-center font-bold"
-                      >
-                        -
-                      </button>
-                      <span className="px-2 font-mono font-bold text-slate-800">
-                        {item.quantity} {item.unit}
-                      </span>
-                      <button
-                        onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
-                        className="w-6 h-6 bg-slate-200 hover:bg-slate-300 rounded text-slate-700 flex items-center justify-center font-bold"
-                      >
-                        +
-                      </button>
-                    </div>
-
-                    <div className="text-right">
-                      {item.discount > 0 && (
-                        <div className="text-[10px] text-rose-600 line-through">
-                          ฿{(item.price * item.quantity).toLocaleString()}
-                        </div>
-                      )}
-                      <span className="font-bold text-emerald-700 text-sm">
-                        ฿{item.subtotal.toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </div>
 
-        {/* Cart Totals & Checkout Trigger */}
-        <div className="mt-4 pt-3 border-t border-slate-100 space-y-2">
+        {/* Totals & checkout stay at the bottom */}
+        <div className="shrink-0 border-t border-slate-200 px-4 pt-3 pb-4 max-lg:pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <div className="space-y-1 text-xs text-slate-600">
             <div className="flex justify-between">
-              <span>ราคารวม (Subtotal):</span>
-              <span className="font-mono text-slate-800 font-semibold">฿{subtotal.toLocaleString()}</span>
+              <span>ราคารวม</span>
+              <span className="font-semibold text-slate-800">฿{subtotal.toLocaleString()}</span>
             </div>
             {totalDiscount > 0 && (
-              <div className="flex justify-between text-rose-600 font-medium">
-                <span>ส่วนลด (Discount):</span>
-                <span className="font-mono">-฿{totalDiscount.toLocaleString()}</span>
+              <div className="flex justify-between font-medium text-rose-800">
+                <span>ส่วนลด</span>
+                <span>-฿{totalDiscount.toLocaleString()}</span>
               </div>
             )}
-            <div className="flex justify-between text-slate-500 text-[11px]">
-              <span>ภาษีมูลค่าเพิ่ม VAT ({shopSettings.vatPercent}%):</span>
-              <span className="font-mono">฿{taxAmount.toFixed(2)}</span>
+            <div className="flex justify-between">
+              <span>ภาษีมูลค่าเพิ่ม VAT ({shopSettings.vatPercent}%)</span>
+              <span>฿{taxAmount.toFixed(2)}</span>
             </div>
-            <div className="flex justify-between text-base font-extrabold text-slate-900 pt-2 border-t border-slate-200">
-              <span>ยอดรวมสุทธิ (NET TOTAL):</span>
-              <span className="text-emerald-700 font-mono text-lg">
-                ฿{netTotal.toLocaleString()}
-              </span>
+            <div className="flex items-baseline justify-between pt-1 font-bold text-slate-900">
+              <span className="text-sm">ยอดรวมสุทธิ</span>
+              <span data-testid="net-total" className="text-2xl leading-8 text-emerald-800">฿{netTotal.toLocaleString()}</span>
             </div>
           </div>
 
-          {/* Quick Payment Action Buttons with Hotkey Badges */}
-          <div className="pt-2 grid grid-cols-5 gap-2">
+          <div className="mt-3 flex gap-2">
             <button
-              disabled={cart.length === 0 || (hasCannabisInCart && !ageVerified)}
+              type="button"
+              disabled={isCheckoutBlocked}
               onClick={() => setShowQuickQrModal(true)}
-              className={`col-span-2 py-3 rounded-xl font-bold text-xs flex items-center justify-center space-x-1.5 border transition relative ${
-                cart.length === 0 || (hasCannabisInCart && !ageVerified)
-                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed border-slate-200'
-                  : 'bg-blue-50 text-blue-700 border-blue-300 hover:bg-blue-100 shadow-2xs'
+              className={`h-12 shrink-0 px-3 rounded-xl border flex items-center justify-center gap-1.5 text-sm font-semibold transition ${focusRing} ${
+                isCheckoutBlocked
+                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                  : 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100 cursor-pointer'
               }`}
               title="แสดง QR พร้อมเพย์สำหรับให้ลูกค้าสแกน (Ctrl + Q)"
             >
-              <QrCode className="w-4 h-4 text-blue-600" />
+              <QrCode className="w-5 h-5" />
               <span>QR พร้อมเพย์</span>
-              <span className="text-[9px] font-mono bg-white/90 border border-blue-300 text-blue-700 px-1 py-0.2 rounded shadow-2xs">
-                Ctrl+Q
-              </span>
             </button>
 
             <button
-              disabled={cart.length === 0 || (hasCannabisInCart && !ageVerified)}
+              type="button"
+              disabled={isCheckoutBlocked}
               onClick={() => setShowPaymentModal(true)}
-              className={`col-span-3 py-3 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-sm transition ${
-                cart.length === 0 || (hasCannabisInCart && !ageVerified)
-                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md'
+              className={`h-12 flex-1 min-w-0 px-3 rounded-xl flex flex-wrap items-center justify-center gap-x-2 text-base leading-5 font-bold transition ${focusRing} focus-visible:ring-offset-2 ${
+                isCheckoutBlocked
+                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
               }`}
               title="เข้าสู่ขั้นตอนชำระเงิน (Ctrl + Enter)"
             >
-              <DollarSign className="w-5 h-5" />
-              <span>ชำระเงิน (Checkout)</span>
-              <span className="text-[10px] font-mono bg-emerald-700 text-emerald-100 border border-emerald-500 px-1.5 py-0.5 rounded shadow-2xs">
-                Ctrl+↵
-              </span>
-              <ArrowRight className="w-4 h-4 ml-0.5" />
+              <span>ชำระเงิน</span>
+              <span>฿{netTotal.toLocaleString()}</span>
             </button>
           </div>
         </div>
+      </section>
+
+      {/* Cart bar that opens the sheet; App's footer leaves room for its height */}
+      <div
+        inert={isMobileCartOpen}
+        className="lg:hidden fixed inset-x-0 bottom-0 z-20 h-[calc(4rem+env(safe-area-inset-bottom))] px-3 pt-2 bg-white border-t border-slate-200"
+      >
+        <button
+          ref={cartBarRef}
+          type="button"
+          data-testid="cart-bar"
+          onClick={() => setIsMobileCartOpen(true)}
+          aria-haspopup="dialog"
+          aria-expanded={isMobileCartOpen}
+          className={`w-full h-12 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-3 text-base font-bold transition cursor-pointer ${focusRing} focus-visible:ring-offset-2`}
+        >
+          <ShoppingCart className="w-5 h-5 shrink-0" />
+          <span className="flex-1 text-left">ตะกร้า · {cart.length} รายการ</span>
+          <span>฿{netTotal.toLocaleString()}</span>
+        </button>
       </div>
 
       {/* Floating Hotkey Feedback Toast */}
       {shortcutToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700 backdrop-blur-md flex items-center space-x-2 text-xs font-semibold animate-in fade-in slide-in-from-bottom-3 duration-200">
+        <div
+          data-testid="shortcut-toast"
+          className="fixed top-20 inset-x-4 mx-auto w-fit lg:top-auto lg:bottom-6 lg:left-6 lg:right-auto lg:mx-0 pointer-events-none z-50 bg-slate-900/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700 backdrop-blur-md flex items-center space-x-2 text-xs font-semibold animate-in fade-in slide-in-from-bottom-3 duration-200"
+        >
           <Keyboard className="w-4 h-4 text-emerald-400" />
           <span>{shortcutToast}</span>
         </div>
@@ -1231,6 +1324,7 @@ export const POSTerminal: React.FC = () => {
           onClose={() => setShowPaymentModal(false)}
           onSuccess={(order) => {
             setShowPaymentModal(false);
+            setIsMobileCartOpen(false);
             setCompletedOrder(order);
           }}
           customer={selectedCustomer}

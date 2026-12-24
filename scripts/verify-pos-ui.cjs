@@ -60,6 +60,7 @@ const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300
  */
 async function openPos(browser, { viewport, dark = false, shopName, pictures, manyCategories, stockCases }) {
   const context = await browser.newContext({ viewport });
+  context.setDefaultTimeout(10000);
   await context.route(
     (u) => u.host === 'localhost:54321',
     (route) => route.abort()
@@ -378,6 +379,263 @@ async function checkCategories(page, label) {
   await shot(page, `${label}-categories`);
 }
 
+/** True when the locator's whole box is on the screen and nothing covers its centre. */
+async function isReachable(locator) {
+  if ((await locator.count()) !== 1 || !(await locator.isVisible())) return false;
+  return locator.evaluate((el) => {
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight && el.contains(hit);
+  });
+}
+
+const cartPanel = (page) => page.getByTestId('cart-panel');
+const cartBar = (page) => page.getByTestId('cart-bar');
+const backdrop = (page) => page.getByTestId('cart-backdrop');
+const checkoutButton = (page) => page.locator('button', { hasText: /^ชำระเงิน/ });
+const netTotal = (page) => page.getByTestId('net-total').textContent();
+const paymentTitle = (page) => page.getByRole('heading', { name: /Checkout Gateway/ });
+const receiptTitle = (page) => page.getByRole('heading', { name: /ชำระเงินสำเร็จ/ });
+const settle = (page) => page.waitForTimeout(300); // sheet animation and key listener
+const scrollPage = (page, top) => page.evaluate((y) => window.scrollTo(0, y), top);
+const CART_CODES = ['FOD-001', 'FOD-003', 'FOD-004', 'KTM-001', 'GEN-001'];
+
+/** Five products and one gram of cannabis, by clicking the cards. */
+async function fillCart(page) {
+  for (const code of CART_CODES) await card(page, code).click();
+  await card(page, 'CNB-001').click();
+  await page.getByRole('button', { name: /^เพิ่มลงตะกร้า/ }).click();
+  await scrollPage(page, 0);
+}
+
+/** Pays the open cart in cash up to the receipt, then closes the receipt. */
+async function checkCashSale(page, label) {
+  const total = (await netTotal(page)).trim();
+  await checkoutButton(page).click();
+  const received = page.locator('input[type="number"]');
+  await received.fill('2000');
+  const change = 2000 - Number(total.replace(/[฿,]/g, ''));
+  const payment = page.locator('.fixed', { has: paymentTitle(page) });
+  const paymentText = await payment.innerText();
+  check(`${label}: payment window shows the net total and the change`,
+    paymentText.includes(total) && paymentText.includes(`฿${change.toLocaleString()}`), `total ${total}, change ${change}`);
+  await payment.getByRole('button', { name: /ยืนยันการชำระเงิน/ }).click();
+  const receipt = page.locator('.fixed', { has: receiptTitle(page) });
+  await receipt.waitFor({ timeout: 3000 });
+  const text = await receipt.innerText();
+  check(`${label}: cash sale reaches the receipt`, text.includes(total.replace('฿', '')), `no ${total} in the receipt`);
+  check(`${label}: the sale empties the cart`, (await cartCount(page)) === 0);
+  return receipt;
+}
+
+async function checkDesktopCart(page, label) {
+  if ((await cartPanel(page).count()) !== 1) check(`${label}: cart panel exists`, false);
+  check(`${label}: no cart bar on a wide screen`, !(await cartBar(page).isVisible()));
+  await shot(page, `${label}-empty`);
+  await fillCart(page);
+  await settle(page);
+  await shot(page, `${label}-cart`);
+  check(`${label}: six items in the cart`, (await cartCount(page)) === 6);
+
+  const button = checkoutButton(page);
+  const headerBottom = await page.locator('header').evaluate((el) => el.getBoundingClientRect().bottom);
+  for (const [place, y] of [['top', 0], ['bottom', 99999]]) {
+    await scrollPage(page, y);
+    check(`${label}: checkout button is on screen, page at ${place}`, await isReachable(button));
+    const box = await cartPanel(page).boundingBox();
+    check(`${label}: whole cart is on screen, page at ${place}`,
+      !!box && box.y >= headerBottom && box.y + box.height <= page.viewportSize().height, JSON.stringify(box));
+  }
+  await scrollPage(page, 0);
+  check(`${label}: checkout button shows the net total`,
+    (await button.textContent()).includes(await netTotal(page)), await button.textContent());
+  check(`${label}: cart items scroll inside the panel`,
+    await page.getByTestId('cart-scroll').evaluate((el) => el.scrollHeight > el.clientHeight));
+
+  // Should anything make the page taller than the screen, the cart stays put
+  await page.getByTestId('category-row').evaluate((el) => (el.parentElement.style.minHeight = '2000px'));
+  await scrollPage(page, 600);
+  const stuck = await cartPanel(page).boundingBox();
+  check(`${label}: cart sticks below the header on a tall page`, !!stuck && Math.round(stuck.y) === 80, JSON.stringify(stuck));
+  await page.getByTestId('category-row').evaluate((el) => (el.parentElement.style.minHeight = ''));
+  await scrollPage(page, 0);
+}
+
+async function checkCartControls(page, label) {
+  await card(page, 'FOD-001').click();
+  const plus = page.getByRole('button', { name: /^เพิ่มจำนวน กะเพราหมูสับ/ });
+  const minus = page.getByRole('button', { name: /^ลดจำนวน กะเพราหมูสับ/ });
+  const size = await plus.boundingBox();
+  check(`${label}: quantity buttons are 32px`, size.width === 32 && size.height === 32, JSON.stringify(size));
+  const quantity = page.getByTestId('cart-quantity');
+  const before = await quantity.textContent();
+  await plus.click();
+  const after = await quantity.textContent();
+  check(`${label}: + adds one and keeps the unit`, /^1 \S+/.test(before) && after === before.replace('1', '2'), `${before} -> ${after}`);
+  await minus.click();
+  check(`${label}: - takes one off`, (await quantity.textContent()) === before);
+  await page.getByRole('button', { name: /^ลบ กะเพราหมูสับ/ }).click();
+  check(`${label}: remove empties the cart`, (await cartCount(page)) === 0);
+  check(`${label}: empty cart cannot be paid`, await checkoutButton(page).isDisabled());
+
+  await fillCart(page);
+  const age = page.getByRole('checkbox');
+  await age.uncheck();
+  check(`${label}: cannabis without the age check cannot be paid`,
+    (await checkoutButton(page).isDisabled()) && (await page.getByRole('button', { name: /QR พร้อมเพย์/ }).isDisabled()));
+  await age.check();
+
+  await page.keyboard.press('Alt+c');
+  const select = cartPanel(page).locator('select');
+  check(`${label}: Alt+C focuses the customer select`, await isFocused(select));
+  check(`${label}: customer select shows the Alt+C hint`,
+    (await select.locator('..').innerText()).includes('Alt+C'));
+  const toast = page.getByTestId('shortcut-toast');
+  const [t, b] = [await toast.boundingBox(), await checkoutButton(page).boundingBox()];
+  check(`${label}: shortcut toast does not cover the checkout button`,
+    t.x + t.width <= b.x || t.y + t.height <= b.y, JSON.stringify({ t, b }));
+
+  await select.selectOption({ index: 1 });
+  const receipt = await checkCashSale(page, label);
+  check(`${label}: the chosen member is on the receipt`,
+    (await receipt.innerText()).includes((await select.locator('option:checked').textContent()).trim().split(' (')[0]));
+  await shot(page, `${label}-receipt`);
+  check(`${label}: shortcut toast goes away by itself`, await isGone(toast));
+}
+
+const scrollLocked = (page) => page.evaluate(() => getComputedStyle(document.body).overflowY === 'hidden');
+
+async function checkMobileCart(page, label) {
+  const bar = cartBar(page);
+  if ((await bar.count()) !== 1) return check(`${label}: cart bar exists`, false);
+  check(`${label}: empty cart bar`, /ตะกร้า · 0 รายการ\s*฿0$/.test((await bar.innerText()).trim()), await bar.innerText());
+  check(`${label}: cart is hidden until opened`, !(await cartPanel(page).isVisible()));
+  await scrollPage(page, 99999);
+  const [footer, barBox] = [await page.locator('footer').boundingBox(), await bar.boundingBox()];
+  check(`${label}: bar does not cover the footer`, footer.y + footer.height <= barBox.y + 0.5, JSON.stringify({ footer, barBox }));
+  await shot(page, `${label}-bottom`);
+  await scrollPage(page, 0);
+  await shot(page, `${label}-empty`);
+  await bar.click();
+  await settle(page);
+  await shot(page, `${label}-sheet-empty`);
+  await page.keyboard.press('Escape');
+
+  await fillCart(page);
+  check(`${label}: cart bar is on screen`, await isReachable(bar));
+  const text = (await bar.innerText()).trim();
+  check(`${label}: cart bar shows the count and net total`,
+    text.includes('ตะกร้า · 6 รายการ') && text.endsWith(await netTotal(page)), `${text} / ${await netTotal(page)}`);
+  await shot(page, `${label}-bar`);
+
+  await scrollPage(page, 200);
+  await bar.click();
+  await settle(page);
+  const dialog = page.getByRole('dialog', { name: /รายการขาย/ });
+  check(`${label}: the bar opens a labelled modal dialog`,
+    (await dialog.count()) === 1 && (await dialog.getAttribute('aria-modal')) === 'true');
+  check(`${label}: focus moves into the sheet`, await cartPanel(page).evaluate((el) => el.contains(document.activeElement)));
+  check(`${label}: checkout button is on screen in the sheet`, await isReachable(checkoutButton(page)));
+  await shot(page, `${label}-sheet`);
+  await page.mouse.move(195, 80);
+  await page.mouse.wheel(0, 500);
+  await page.waitForTimeout(100);
+  check(`${label}: page behind the sheet does not scroll`,
+    (await scrollLocked(page)) && (await page.evaluate(() => scrollY)) === 200, `scrollY ${await page.evaluate(() => scrollY)}`);
+  let left = false;
+  for (let i = 0; i < 40 && !left; i++) {
+    await page.keyboard.press('Tab');
+    left = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el !== document.body && !el.closest('[data-testid="cart-panel"]');
+    });
+  }
+  check(`${label}: Tab does not reach the page behind the sheet`, !left);
+  await page.getByTestId('cart-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await shot(page, `${label}-sheet-end`);
+  const close = page.getByRole('button', { name: 'ปิดตะกร้า' });
+  check(`${label}: close button stays on screen when the items are scrolled`, await isReachable(close));
+
+  const closings = {
+    'close button': () => close.click(),
+    Escape: () => page.keyboard.press('Escape'),
+    backdrop: () => page.mouse.click(195, 100),
+  };
+  for (const [name, act] of Object.entries(closings)) {
+    if (!(await cartPanel(page).isVisible())) await bar.click();
+    await settle(page);
+    await act();
+    check(`${label}: ${name} closes the sheet`,
+      !(await cartPanel(page).isVisible()) && (await backdrop(page).count()) === 0 && !(await scrollLocked(page)));
+    check(`${label}: focus returns to the bar (${name})`, await isFocused(bar));
+  }
+}
+
+/** Windows opened from the sheet lie above it, and Escape closes one layer at a time. */
+async function checkSheetLayers(page, label) {
+  if ((await cartBar(page).count()) !== 1) return check(`${label}: cart bar exists`, false);
+  await fillCart(page);
+  await cartBar(page).click();
+  await settle(page);
+  const panel = cartPanel(page);
+  const windows = [
+    ['payment', () => checkoutButton(page).click(), paymentTitle(page), true],
+    ['QR', () => panel.getByRole('button', { name: /QR พร้อมเพย์/ }).click(), page.getByRole('heading', { name: /Thai QR/ }), true],
+    ['promotion', () => panel.getByRole('button', { name: /^โปรโมชั่น/ }).click(), page.getByRole('heading', { name: /Promotions/ }), false],
+    ['shortcut list', () => page.keyboard.press('F1'), page.getByRole('heading', { name: /คีย์ลัดหน้าจอขาย/ }), true],
+  ];
+  for (const [name, open, title, closesOnEscape] of windows) {
+    await open();
+    await title.waitFor();
+    await settle(page);
+    check(`${label}: ${name} window lies above the sheet`, await isReachable(title));
+    if (name === 'payment') await shot(page, `${label}-payment`);
+    await page.keyboard.press('Escape');
+    if (closesOnEscape) check(`${label}: Escape closes the ${name} window`, await isGone(title));
+    check(`${label}: Escape on the ${name} window keeps the sheet`, await panel.isVisible());
+    if (!closesOnEscape) await page.locator('.fixed', { has: title }).getByRole('button').first().click();
+    await settle(page);
+  }
+  await page.keyboard.press('Escape');
+  check(`${label}: a last Escape closes the sheet`, !(await panel.isVisible()));
+
+  await page.keyboard.press('Alt+c');
+  check(`${label}: Alt+C opens the sheet on the customer select`,
+    (await panel.isVisible()) && (await isFocused(panel.locator('select'))));
+  await settle(page);
+  const toast = page.getByTestId('shortcut-toast');
+  const [t, b] = [await toast.boundingBox(), await checkoutButton(page).boundingBox()];
+  check(`${label}: shortcut toast does not cover the checkout button`, t.y + t.height <= b.y, JSON.stringify({ t, b }));
+  await page.keyboard.press('F3');
+  check(`${label}: F3 leaves the sheet for the barcode box`,
+    !(await panel.isVisible()) && (await isFocused(page.getByPlaceholder(/สแกน Barcode/))));
+
+  await cartBar(page).click();
+  await settle(page);
+  await page.setViewportSize(VIEWPORTS.desktop);
+  await settle(page);
+  const box = await panel.boundingBox();
+  check(`${label}: widening the screen puts the cart in the right column`,
+    box && box.x > 683 && box.x + box.width <= 1366 && box.width < 600, JSON.stringify(box));
+  check(`${label}: widening leaves no backdrop, scroll lock or dialog`,
+    (await backdrop(page).count()) === 0 &&
+      !(await scrollLocked(page)) &&
+      (await page.getByRole('dialog').count()) === 0 &&
+      (await page.locator('[inert]').count()) === 0);
+  await shot(page, `${label}-widened`);
+  await page.setViewportSize(VIEWPORTS.mobile);
+  await settle(page);
+  check(`${label}: narrowing again starts with the sheet closed`, !(await panel.isVisible()));
+
+  await cartBar(page).click();
+  await settle(page);
+  const receipt = await checkCashSale(page, label);
+  check(`${label}: the sheet is closed under the receipt`, !(await panel.isVisible()) && !(await scrollLocked(page)));
+  await shot(page, `${label}-receipt`);
+  await receipt.getByRole('button').first().click();
+  check(`${label}: bar is empty after the sale`, (await cartBar(page).innerText()).includes('0 รายการ'));
+}
+
 async function checkCashier(page, label) {
   await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
   await page.getByTestId('user-menu').locator('button[aria-pressed]', { hasText: 'cashier' }).first().click();
@@ -435,6 +693,9 @@ function listCases(browser) {
         await shot(page, `${label}-pictures`);
       });
       add(`${label}-cashier`, { viewport, dark }, checkCashier);
+      add(label, { viewport, dark, pictures: true }, size === 'desktop' ? checkDesktopCart : checkMobileCart);
+      if (!dark && size === 'desktop') add(`${label}-controls`, { viewport }, checkCartControls);
+      if (size === 'mobile') add(`${label}-layers`, { viewport, dark, pictures: true }, checkSheetLayers);
     }
 
     add(`${size}-many`, { viewport, manyCategories: true }, checkCategories);

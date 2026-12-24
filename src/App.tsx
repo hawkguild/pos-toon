@@ -41,8 +41,8 @@ function MainApp() {
       {/* Top Header Navbar with Integrated Main Menu Dropdown under User */}
       <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
 
-      {/* Dynamic View Body */}
-      <main className="flex-1 p-3 sm:p-5 md:p-6 max-w-7xl w-full mx-auto overflow-y-auto">
+      {/* Dynamic View Body (a scroll container here would break the sticky cart on the POS tab) */}
+      <main className={`flex-1 p-3 sm:p-5 md:p-6 max-w-7xl w-full mx-auto ${activeTab === 'pos' ? '' : 'overflow-y-auto'}`}>
         {activeTab === 'pos' && <POSTerminal />}
         {activeTab === 'cannabis' && <CannabisManager />}
         {activeTab === 'kratom' && <KratomManager />}
@@ -57,8 +57,12 @@ function MainApp() {
         {activeTab === 'settings' && <SettingsManager />}
       </main>
 
-      {/* Footer at the very bottom */}
-      <footer className="py-3 bg-slate-900 text-slate-300 text-center text-xs sm:text-sm font-bold flex items-center justify-center space-x-2 border-t border-slate-800 shadow-inner">
+      {/* Footer at the very bottom (on small screens the POS tab leaves room for its cart bar) */}
+      <footer
+        className={`py-3 bg-slate-900 text-slate-300 text-center text-xs sm:text-sm font-bold flex items-center justify-center space-x-2 border-t border-slate-800 shadow-inner ${
+          activeTab === 'pos' ? 'mb-[calc(4rem+env(safe-area-inset-bottom))] lg:mb-0' : ''
+        }`}
+      >
         <span className="text-base">⛵</span>
         <span>พัฒนาโปรแกรมโดย ที พกท 81</span>
         <span className="text-base">⛵</span>
