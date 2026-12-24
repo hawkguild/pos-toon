@@ -153,8 +153,20 @@ async function checkShopName(page, label, expected) {
   const title = page.locator('header h1');
   const text = (await title.textContent()).trim();
   check(`${label}: shows the shop name`, text === expected.trim(), `got "${text}"`);
-  const { height } = await title.boundingBox();
-  check(`${label}: shop name is one line`, height <= 44, `height ${height}`);
+  // The h1 button has a fixed height, so measure how its text is laid out, not its box
+  const box = await title.locator('button').evaluate((el) => {
+    const { whiteSpace, textOverflow } = getComputedStyle(el);
+    const { scrollWidth, clientWidth, scrollHeight, clientHeight } = el;
+    return { whiteSpace, textOverflow, scrollWidth, clientWidth, scrollHeight, clientHeight };
+  });
+  check(
+    `${label}: shop name is one line with an ellipsis`,
+    box.whiteSpace === 'nowrap' && box.textOverflow === 'ellipsis' && box.scrollHeight <= box.clientHeight,
+    JSON.stringify(box)
+  );
+  if (label.endsWith('long-name')) {
+    check(`${label}: long shop name is cut off`, box.scrollWidth > box.clientWidth, JSON.stringify(box));
+  }
 }
 
 async function checkNameGoesHome(page, label) {
