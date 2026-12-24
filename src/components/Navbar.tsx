@@ -4,18 +4,12 @@ import { useTheme } from '../context/ThemeContext';
 import { ThemeSelectorModal } from './common/ThemeSelectorModal';
 import {
   Store,
-  UserCheck,
   ShieldAlert,
   RotateCcw,
   Volume2,
-  VolumeX,
-  Sparkles,
   ChevronDown,
-  ChevronRight,
   Info,
-  Clock,
   LogOut,
-  RefreshCw,
   ShoppingCart,
   Leaf,
   Coffee,
@@ -28,14 +22,13 @@ import {
   FileSpreadsheet,
   Settings,
   Check,
-  Grid,
   Menu,
-  User,
   Palette,
   Lock,
   Sun,
   Moon,
   Tag,
+  X,
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -55,7 +48,6 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
     isSyncing,
     pendingSyncCount,
     lastSyncTime,
-    syncError,
   } = usePOS();
   const { activeTheme, isDarkMode, toggleDarkMode } = useTheme();
   const [showUserDropdown, setShowUserDropdown] = useState(false);
@@ -91,24 +83,6 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
   ];
 
   const currentMenu = navigationMenus.find((m) => m.id === activeTab) || navigationMenus[0];
-  const CurrentMenuIcon = currentMenu.icon;
-
-  const getRoleBadge = (role: string) => {
-    switch (role) {
-      case 'super_admin':
-        return 'bg-purple-100 text-purple-800 border-purple-300';
-      case 'manager':
-        return 'bg-blue-100 text-blue-800 border-blue-300';
-      case 'cashier':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-300';
-      case 'warehouse':
-        return 'bg-amber-100 text-amber-800 border-amber-300';
-      case 'kitchen':
-        return 'bg-orange-100 text-orange-800 border-orange-300';
-      default:
-        return 'bg-slate-100 text-slate-800 border-slate-300';
-    }
-  };
 
   const getRoleLabel = (role: string) => {
     switch (role) {
@@ -127,378 +101,238 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
     }
   };
 
+  const syncStatus = isSyncing
+    ? {
+        label: `กำลังซิงค์... (${pendingSyncCount})`,
+        title: `กำลังซิงค์ข้อมูล ${pendingSyncCount} รายการลง Supabase...`,
+        dot: 'bg-sky-500 animate-pulse',
+      }
+    : isCloudSynced
+    ? {
+        label: 'เรียลไทม์ ซิงค์แล้ว',
+        title: lastSyncTime ? `ซิงค์กับ Supabase ล่าสุดเมื่อ ${lastSyncTime}` : 'เชื่อมต่อระบบ Cloud เรียบร้อย',
+        dot: 'bg-emerald-500',
+      }
+    : {
+        label: 'กำลังเชื่อมต่อ Cloud...',
+        title: 'กำลังเชื่อมต่อ Cloud...',
+        dot: 'bg-amber-500 animate-pulse',
+      };
+
+  const focusRing = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
+  const menuRow = `w-full min-h-11 px-3 rounded-xl flex items-center gap-3 text-sm font-medium text-left transition cursor-pointer ${focusRing}`;
+
   return (
-    <header className="bg-white text-slate-800 border-b border-slate-200 sticky top-0 z-40 shadow-xs">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo & Store Title */}
-          <div className="flex items-center space-x-3 cursor-pointer" onClick={() => setActiveTab('pos')}>
-            <div className="bg-gradient-to-tr from-emerald-600 via-teal-600 to-emerald-700 p-2.5 rounded-xl shadow-md flex items-center justify-center">
-              <Store className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                <h1 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-wide">
-                  {shopSettings.shopName || 'THAI MULTI BUSINESS POS'}
-                </h1>
-                <span className="bg-emerald-50 text-emerald-700 text-xs px-2 py-0.5 rounded-full border border-emerald-200 font-semibold">
-                  B.E. 2569 Compliant
-                </span>
-                {isSyncing ? (
-                  <span
-                    className="bg-sky-100 text-sky-800 text-[11px] px-2.5 py-0.5 rounded-full border border-sky-300 font-bold flex items-center gap-1.5 shadow-2xs animate-pulse"
-                    title={`กำลังซิงค์ข้อมูล ${pendingSyncCount} รายการลง Supabase...`}
-                  >
-                    <RefreshCw className="w-3 h-3 text-sky-600 animate-spin" />
-                    <span>กำลังซิงค์... ({pendingSyncCount})</span>
-                  </span>
-                ) : isCloudSynced ? (
-                  <span
-                    className="bg-emerald-100 text-emerald-800 text-[11px] px-2.5 py-0.5 rounded-full border border-emerald-300 font-bold flex items-center gap-1 shadow-2xs"
-                    title={lastSyncTime ? `ซิงค์กับ Supabase ล่าสุดเมื่อ ${lastSyncTime}` : 'เชื่อมต่อระบบ Cloud เรียบร้อย'}
-                  >
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>เรียลไทม์ ซิงค์แล้ว</span>
-                  </span>
-                ) : (
-                  <span className="bg-amber-100 text-amber-800 text-[11px] px-2.5 py-0.5 rounded-full border border-amber-300 font-medium animate-pulse">
-                    กำลังเชื่อมต่อ Cloud...
-                  </span>
-                )}
+    <header className="bg-white text-slate-800 border-b border-slate-200 sticky top-0 z-40">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center gap-2 sm:gap-3">
+        {/* Logo & Store Title */}
+        <button
+          onClick={() => setActiveTab('pos')}
+          className={`w-10 h-10 shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 flex items-center justify-center transition cursor-pointer ${focusRing}`}
+          title="หน้าหลัก POS (ขายสินค้า)"
+          aria-label="หน้าหลัก POS (ขายสินค้า)"
+        >
+          <Store className="w-5 h-5 text-white" />
+        </button>
+        <h1
+          className="flex-1 min-w-0 truncate font-bold text-base sm:text-lg text-slate-900"
+          title={shopSettings.shopName || 'THAI MULTI BUSINESS POS'}
+        >
+          {shopSettings.shopName || 'THAI MULTI BUSINESS POS'}
+        </h1>
+
+        {/* Cloud status (dot only on small screens) */}
+        <div
+          role="status"
+          title={syncStatus.title}
+          className="shrink-0 flex items-center gap-2 p-1 sm:px-3 sm:py-1.5 rounded-full sm:border border-slate-200 text-xs font-medium text-slate-600"
+        >
+          <span className={`w-2.5 h-2.5 rounded-full ${syncStatus.dot}`} />
+          <span className="sr-only sm:not-sr-only">{syncStatus.label}</span>
+        </div>
+
+        {/* Info Trigger */}
+        <button
+          onClick={() => setShowInfoModal(true)}
+          className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 transition cursor-pointer ${focusRing}`}
+          title="ข้อมูลการรองรับกฎหมาย 2569"
+          aria-label="ข้อมูลการรองรับกฎหมาย 2569"
+        >
+          <Info className="w-5 h-5" />
+        </button>
+
+        {/* LOGGED-IN USER & MAIN MENU DROPDOWN CONTAINER */}
+        <div className="relative shrink-0" ref={dropdownRef}>
+          <button
+            onClick={() => setShowUserDropdown(!showUserDropdown)}
+            className={`h-11 flex items-center gap-2 pl-1.5 pr-2.5 rounded-xl border border-slate-200 hover:bg-slate-100 transition text-left cursor-pointer ${focusRing}`}
+            aria-label={`เมนูผู้ใช้: ${currentUser.name}`}
+            aria-expanded={showUserDropdown}
+          >
+            <img
+              src={currentUser.avatar}
+              alt=""
+              className="w-8 h-8 rounded-lg object-cover bg-slate-200"
+            />
+            <span className="hidden md:block max-w-40">
+              <span className="block truncate text-xs font-bold text-slate-900">{currentUser.name}</span>
+              <span className="block truncate text-xs text-slate-500">{currentMenu.label}</span>
+            </span>
+            <Menu className="w-5 h-5 text-slate-600 md:hidden" />
+            <ChevronDown
+              className={`hidden md:block w-4 h-4 text-slate-500 transition-transform ${showUserDropdown ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {/* MAIN MENU & USER DROPDOWN PANEL */}
+          {showUserDropdown && (
+            <div
+              data-testid="user-menu"
+              className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 text-slate-800 animate-fadeIn"
+            >
+              <div className="flex items-center gap-3 px-3 pt-2 pb-3 border-b border-slate-100">
+                <img
+                  src={currentUser.avatar}
+                  alt=""
+                  className="w-10 h-10 rounded-xl object-cover bg-slate-200"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-slate-900">{currentUser.name}</p>
+                  <p className="truncate text-xs text-slate-500">{getRoleLabel(currentUser.role)}</p>
+                </div>
+              </div>
+
+              {/* MAIN NAVIGATION MENU SECTION */}
+              <nav className="py-2 space-y-0.5 border-b border-slate-100">
+                <p className="px-3 py-1 text-xs font-bold text-slate-500">เมนูหลักระบบ</p>
+                {navigationMenus.map((menu) => {
+                  const Icon = menu.icon;
+                  const isActive = activeTab === menu.id;
+                  const isCashier = currentUser?.role === 'cashier';
+                  const isRestricted = isCashier && ['inventory', 'users', 'reports', 'settings'].includes(menu.id);
+
+                  return (
+                    <button
+                      key={menu.id}
+                      onClick={() => {
+                        setActiveTab(menu.id);
+                        setShowUserDropdown(false);
+                      }}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`${menuRow} ${
+                        isActive ? 'bg-emerald-600 text-white' : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? '' : 'text-slate-500'}`} />
+                      <span className="flex-1">{menu.label}</span>
+                      {isRestricted ? (
+                        <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 flex items-center gap-1">
+                          <Lock className="w-3 h-3" />
+                          <span>ขออนุมัติ</span>
+                        </span>
+                      ) : menu.badge && !isActive ? (
+                        <span className="shrink-0 text-xs text-slate-500">{menu.badge}</span>
+                      ) : null}
+                      {isActive && <Check className="w-4 h-4 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              {/* USER ROLE SWITCHER SECTION */}
+              <div className="py-2 border-b border-slate-100">
+                <p className="px-3 py-1 text-xs font-bold text-slate-500">สลับสิทธิ์ใช้งาน</p>
+                <div className="grid grid-cols-2 gap-1.5 px-1">
+                  {(users || []).map((u) => (
+                    <button
+                      key={u.id}
+                      onClick={() => {
+                        setCurrentUser(u);
+                        setShowUserDropdown(false);
+                      }}
+                      aria-pressed={currentUser.id === u.id}
+                      className={`min-w-0 min-h-12 p-2 rounded-xl border flex items-center gap-2 text-left transition cursor-pointer hover:bg-slate-100 ${focusRing} ${
+                        currentUser.id === u.id ? 'border-emerald-600 ring-1 ring-emerald-600' : 'border-slate-200'
+                      }`}
+                    >
+                      <img src={u.avatar} alt="" className="w-6 h-6 shrink-0 rounded-full object-cover bg-slate-200" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-medium text-slate-800">{u.name}</span>
+                        <span className="block text-xs text-slate-500 capitalize">{u.role}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* BOTTOM UTILITY ACTIONS */}
+              <div className="pt-2 space-y-0.5">
                 <button
-                  onClick={logout}
-                  className="bg-rose-50 hover:bg-rose-100 text-rose-700 hover:text-rose-800 text-xs px-2.5 py-0.5 rounded-full border border-rose-200 font-bold flex items-center gap-1 transition cursor-pointer shadow-2xs"
-                  title="ออกจากระบบ (Logout)"
+                  onClick={() => {
+                    toggleDarkMode();
+                    setShowUserDropdown(false);
+                  }}
+                  className={`${menuRow} text-slate-700 hover:bg-slate-100`}
                 >
-                  <LogOut className="w-3.5 h-3.5 text-rose-600" />
+                  {isDarkMode ? <Sun className="w-4 h-4 text-slate-500" /> : <Moon className="w-4 h-4 text-slate-500" />}
+                  <span>{isDarkMode ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowUserDropdown(false);
+                    setShowThemeModal(true);
+                  }}
+                  className={`${menuRow} text-slate-700 hover:bg-slate-100`}
+                >
+                  <Palette className="w-4 h-4 text-slate-500" />
+                  <span className="flex-1">เปลี่ยนธีมสีประจำร้าน (5 แบบ)</span>
+                  <span className="w-3 h-3 rounded-full" style={{ backgroundColor: activeTheme.primaryColor }} />
+                </button>
+
+                <button
+                  role="switch"
+                  aria-checked={soundEnabled}
+                  onClick={() => setSoundEnabled(!soundEnabled)}
+                  className={`${menuRow} text-slate-700 hover:bg-slate-100`}
+                >
+                  <Volume2 className="w-4 h-4 text-slate-500" />
+                  <span className="flex-1">เสียงการแจ้งเตือน</span>
+                  <span
+                    className={`w-9 h-5 p-0.5 rounded-full flex transition ${
+                      soundEnabled ? 'bg-emerald-600 justify-end' : 'bg-slate-300 justify-start'
+                    }`}
+                  >
+                    <span className="w-4 h-4 rounded-full bg-[#fff]" />
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowUserDropdown(false);
+                    if (confirm('คุณต้องการรีเซ็ตข้อมูลตัวอย่างย้อนกลับเป็นค่าเริ่มต้นหรือไม่?')) {
+                      resetToDemoData();
+                    }
+                  }}
+                  className={`${menuRow} text-slate-700 hover:bg-slate-100`}
+                >
+                  <RotateCcw className="w-4 h-4 text-slate-500" />
+                  <span>รีเซ็ตข้อมูลสาธิต</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowUserDropdown(false);
+                    logout();
+                  }}
+                  className={`${menuRow} text-rose-600 hover:bg-slate-100`}
+                >
+                  <LogOut className="w-4 h-4" />
                   <span>ออกจากระบบ</span>
                 </button>
               </div>
-              <p className="text-xs text-slate-500 flex items-center gap-1 font-medium hidden sm:flex">
-                <span>🌿 กัญชาสมุนไพรควบคุม</span>
-                <span>•</span>
-                <span>🥤 น้ำกระท่อม</span>
-                <span>•</span>
-                <span>📦 สินค้าและวัตถุดิบ</span>
-              </p>
             </div>
-          </div>
-
-          {/* Quick Info & Compliance Status */}
-          <div className="hidden lg:flex items-center space-x-3 text-xs">
-            <div className="flex items-center space-x-1.5 bg-amber-50/80 px-3 py-1.5 rounded-lg border border-amber-200">
-              <ShieldAlert className="w-4 h-4 text-amber-600" />
-              <span className="text-slate-700">ใบอนุญาตสมุนไพร:</span>
-              <span className="text-amber-800 font-mono font-semibold">
-                {shopSettings.cannabisLicenseNo}
-              </span>
-            </div>
-
-            <div className="flex items-center space-x-1.5 bg-blue-50/80 px-3 py-1.5 rounded-lg border border-blue-200">
-              <Clock className="w-4 h-4 text-blue-600" />
-              <span className="text-slate-700">อย. กระท่อม:</span>
-              <span className="text-blue-800 font-mono font-semibold">
-                {shopSettings.kratomFdaNo}
-              </span>
-            </div>
-          </div>
-
-          {/* User Profile & Main Menu Dropdown Trigger */}
-          <div className="flex items-center space-x-2 sm:space-x-2.5">
-            {/* Global Light / Dark Mode Toggle Button */}
-            <button
-              onClick={toggleDarkMode}
-              className={`p-2 rounded-xl transition cursor-pointer flex items-center justify-center border shadow-2xs ${
-                isDarkMode
-                  ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-400 border-amber-400/30 ring-1 ring-amber-400/20'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 border-slate-200'
-              }`}
-              title={isDarkMode ? 'เปลี่ยนเป็นโหมดสว่าง (Switch to Light Mode)' : 'เปลี่ยนเป็นโหมดมืด (Switch to Dark Mode)'}
-              aria-label={isDarkMode ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
-            >
-              {isDarkMode ? (
-                <Sun className="w-4 h-4 text-amber-400 animate-in spin-in-90 duration-200" />
-              ) : (
-                <Moon className="w-4 h-4 text-slate-600 hover:text-indigo-600 transition-colors" />
-              )}
-            </button>
-
-            {/* Theme Switcher Button */}
-            <button
-              onClick={() => setShowThemeModal(true)}
-              className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition cursor-pointer flex items-center space-x-1 border border-slate-200 bg-slate-50"
-              title="เปลี่ยนธีมสีประจำร้าน (5 แบบ)"
-            >
-              <Palette className="w-4 h-4 text-emerald-600" />
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: activeTheme.primaryColor }}></span>
-            </button>
-
-            {/* Info Trigger */}
-            <button
-              onClick={() => setShowInfoModal(true)}
-              className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-              title="ข้อมูลการรองรับกฎหมาย 2569"
-            >
-              <Info className="w-5 h-5 text-amber-500" />
-            </button>
-
-            {/* Sound Toggle */}
-            <button
-              onClick={() => setSoundEnabled(!soundEnabled)}
-              className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-              title={soundEnabled ? 'ปิดเสียงการแจ้งเตือน' : 'เปิดเสียงการแจ้งเตือน'}
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-5 h-5 text-emerald-600" />
-              ) : (
-                <VolumeX className="w-5 h-5 text-slate-400" />
-              )}
-            </button>
-
-            {/* LOGGED-IN USER & MAIN MENU DROPDOWN CONTAINER */}
-            <div className="relative" ref={dropdownRef}>
-              <button
-                onClick={() => setShowUserDropdown(!showUserDropdown)}
-                className={`flex items-center space-x-2.5 px-3 py-1.5 rounded-2xl border transition text-left cursor-pointer shadow-xs ${
-                  showUserDropdown
-                    ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-emerald-500/30'
-                    : 'bg-emerald-50/90 hover:bg-emerald-100 text-slate-900 border-emerald-300'
-                }`}
-              >
-                <div className="relative">
-                  <img
-                    src={currentUser.avatar}
-                    alt={currentUser.name}
-                    className="w-8 h-8 rounded-xl object-cover border border-emerald-400 shadow-2xs"
-                  />
-                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></span>
-                </div>
-
-                <div className="hidden md:block">
-                  <div className="flex items-center space-x-1.5">
-                    <span className="text-xs font-extrabold text-slate-900 leading-tight">
-                      {currentUser.name}
-                    </span>
-                    <span
-                      className={`text-[9px] px-1.5 py-0.1 rounded border font-bold ${getRoleBadge(
-                        currentUser.role
-                      )}`}
-                    >
-                      {getRoleLabel(currentUser.role)}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-emerald-700 font-bold flex items-center space-x-1 mt-0.5">
-                    <CurrentMenuIcon className="w-3 h-3 text-emerald-600" />
-                    <span className="truncate max-w-[120px]">{currentMenu.label}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center space-x-1 bg-emerald-600 text-white text-xs px-2 py-1 rounded-xl font-bold ml-1">
-                  <Menu className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">เมนู</span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showUserDropdown ? 'rotate-180' : ''}`} />
-                </div>
-              </button>
-
-              {/* MAIN MENU & USER DROPDOWN PANEL */}
-              {showUserDropdown && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-3xl shadow-2xl border border-slate-200 p-3 z-50 text-slate-800 animate-fadeIn space-y-3">
-                  {/* User Profile Header Card */}
-                  <div className="bg-gradient-to-r from-emerald-900 to-teal-900 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-xs">
-                    <div className="flex items-center space-x-3">
-                      <img
-                        src={currentUser.avatar}
-                        alt={currentUser.name}
-                        className="w-10 h-10 rounded-xl object-cover border-2 border-emerald-400"
-                      />
-                      <div>
-                        <h4 className="font-extrabold text-sm text-white">{currentUser.name}</h4>
-                        <div className="flex items-center space-x-1.5 mt-0.5">
-                          <span className="text-[10px] bg-emerald-800 text-emerald-200 px-2 py-0.5 rounded-full font-semibold border border-emerald-600/50">
-                            {getRoleLabel(currentUser.role)}
-                          </span>
-                          <span className="text-[10px] text-emerald-300">● เชื่อมต่อแล้ว</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => {
-                        setShowUserDropdown(false);
-                        logout();
-                      }}
-                      className="py-1.5 px-3 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-extrabold rounded-xl text-xs flex items-center space-x-1 transition cursor-pointer shadow-xs border border-rose-500/50"
-                      title="ออกจากระบบ"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>ออกจากระบบ</span>
-                    </button>
-                  </div>
-
-                  {/* MAIN NAVIGATION MENU SECTION */}
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between px-2 py-1 text-slate-500 font-extrabold text-[11px]">
-                      <span className="flex items-center space-x-1 text-slate-700">
-                        <Grid className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>เมนูหลักระบบ (Main Navigation)</span>
-                      </span>
-                      <span className="text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full font-bold">
-                        11 โมดูล
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-1 max-h-[320px] overflow-y-auto pr-1 no-scrollbar">
-                      {navigationMenus.map((menu) => {
-                        const Icon = menu.icon;
-                        const isActive = activeTab === menu.id;
-                        const isCashier = currentUser?.role === 'cashier';
-                        const isRestricted = isCashier && ['inventory', 'users', 'reports', 'settings'].includes(menu.id);
-
-                        return (
-                          <button
-                            key={menu.id}
-                            onClick={() => {
-                              setActiveTab(menu.id);
-                              setShowUserDropdown(false);
-                            }}
-                            className={`w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                              isActive
-                                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
-                                : isRestricted
-                                ? 'bg-slate-50 hover:bg-amber-50 text-slate-700 hover:text-slate-900 border border-slate-200/80 hover:border-amber-300'
-                                : 'bg-slate-50 hover:bg-emerald-50 text-slate-800 hover:text-emerald-950 border border-slate-200/80 hover:border-emerald-300'
-                            }`}
-                          >
-                            <div className="flex items-center space-x-2.5">
-                              <div
-                                className={`p-1.5 rounded-lg ${
-                                  isActive
-                                    ? 'bg-emerald-700 text-white'
-                                    : isRestricted
-                                    ? 'bg-amber-100 text-amber-800 border border-amber-200 shadow-2xs'
-                                    : 'bg-white text-emerald-600 border border-slate-200 shadow-2xs'
-                                }`}
-                              >
-                                <Icon className="w-4 h-4" />
-                              </div>
-                              <span className="text-xs font-bold">{menu.label}</span>
-                            </div>
-
-                            <div className="flex items-center space-x-1.5">
-                              {isRestricted ? (
-                                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-0.5">
-                                  <Lock className="w-2.5 h-2.5" />
-                                  <span>ขออนุมัติ</span>
-                                </span>
-                              ) : menu.badge ? (
-                                <span
-                                  className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
-                                    isActive
-                                      ? 'bg-emerald-800 text-emerald-200'
-                                      : 'bg-emerald-100 text-emerald-800'
-                                  }`}
-                                >
-                                  {menu.badge}
-                                </span>
-                              ) : null}
-                              {isActive && <Check className="w-4 h-4 text-emerald-200" />}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* USER ROLE SWITCHER SECTION */}
-                  <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                    <div className="px-2 text-[11px] font-bold text-slate-500 flex items-center space-x-1">
-                      <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>สลับสิทธิ์ใช้งาน (Permission Switcher)</span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-1.5 text-xs">
-                      {(users || []).map((u) => (
-                        <button
-                          key={u.id}
-                          onClick={() => {
-                            setCurrentUser(u);
-                            setShowUserDropdown(false);
-                          }}
-                          className={`p-2 rounded-xl text-[11px] font-semibold flex items-center space-x-2 transition cursor-pointer border ${
-                            currentUser.id === u.id
-                              ? 'bg-indigo-50 border-indigo-300 text-indigo-950 font-bold'
-                              : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
-                          }`}
-                        >
-                          <img
-                            src={u.avatar}
-                            alt={u.name}
-                            className="w-5 h-5 rounded-full object-cover"
-                          />
-                          <div className="truncate text-left flex-1">
-                            <div className="truncate leading-none">{u.name}</div>
-                            <span className="text-[9px] text-slate-500 capitalize">{u.role}</span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* BOTTOM UTILITY ACTIONS */}
-                  <div className="pt-2 border-t border-slate-100 flex flex-col space-y-1.5">
-                    <button
-                      onClick={() => {
-                        toggleDarkMode();
-                        setShowUserDropdown(false);
-                      }}
-                      className={`w-full py-2 font-bold rounded-xl text-xs flex items-center justify-center space-x-2 transition cursor-pointer border ${
-                        isDarkMode
-                          ? 'bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/30'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
-                      }`}
-                    >
-                      {isDarkMode ? (
-                        <>
-                          <Sun className="w-4 h-4 text-amber-400" />
-                          <span>สลับเป็นโหมดสว่าง (Light Mode)</span>
-                        </>
-                      ) : (
-                        <>
-                          <Moon className="w-4 h-4 text-indigo-600" />
-                          <span>สลับเป็นโหมดมืด (Dark Mode)</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        setShowUserDropdown(false);
-                        setShowThemeModal(true);
-                      }}
-                      className="w-full py-2 bg-gradient-to-r from-slate-900 to-slate-800 hover:from-slate-800 hover:to-slate-700 text-white font-extrabold rounded-xl text-xs flex items-center justify-center space-x-2 transition cursor-pointer shadow-xs border border-slate-700"
-                    >
-                      <Palette className="w-4 h-4 text-emerald-400" />
-                      <span>เปลี่ยนธีมสีประจำร้าน (5 แบบ)</span>
-                      <span className="w-2.5 h-2.5 rounded-full ml-1" style={{ backgroundColor: activeTheme.primaryColor }}></span>
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        setShowUserDropdown(false);
-                        if (confirm('คุณต้องการรีเซ็ตข้อมูลตัวอย่างย้อนกลับเป็นค่าเริ่มต้นหรือไม่?')) {
-                          resetToDemoData();
-                        }
-                      }}
-                      className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center justify-center space-x-1.5 transition cursor-pointer border border-slate-300"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                      <span>รีเซ็ตข้อมูลสาธิต</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -508,7 +342,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
       {/* Compliance Info Modal */}
       {showInfoModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 text-slate-800 shadow-2xl">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 text-slate-800 shadow-2xl">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center space-x-2">
                 <ShieldAlert className="w-6 h-6 text-emerald-600" />
@@ -516,13 +350,26 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
               </div>
               <button
                 onClick={() => setShowInfoModal(false)}
-                className="text-slate-400 hover:text-slate-700 text-xl font-bold px-2 cursor-pointer"
+                className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-slate-400 hover:bg-slate-100 cursor-pointer ${focusRing}`}
+                aria-label="ปิด"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="mt-4 space-y-3 text-xs text-slate-600 leading-relaxed">
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
+                <p>
+                  ใบอนุญาตสมุนไพร:{' '}
+                  <span className="font-mono font-semibold text-slate-900">{shopSettings.cannabisLicenseNo}</span>
+                </p>
+                <p>
+                  อย. กระท่อม:{' '}
+                  <span className="font-mono font-semibold text-slate-900">{shopSettings.kratomFdaNo}</span>
+                </p>
+                <p className="font-semibold text-emerald-800">B.E. 2569 Compliant</p>
+              </div>
+
               <div className="bg-emerald-50/80 p-3 rounded-xl border border-emerald-200 text-emerald-950">
                 <p className="font-semibold text-emerald-800 mb-1">🌿 1. กัญชา (สมุนไพรควบคุม):</p>
                 <p>
