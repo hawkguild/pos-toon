@@ -123,7 +123,10 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
   const menuRow = `w-full min-h-11 px-3 rounded-xl flex items-center gap-3 text-sm font-medium text-left transition cursor-pointer ${focusRing}`;
 
   return (
-    <header className="bg-white text-slate-800 border-b border-slate-200 sticky top-0 z-40">
+    <header
+      data-busy={showUserDropdown || showThemeModal || showInfoModal || undefined}
+      className="bg-white text-slate-800 border-b border-slate-200 sticky top-0 z-40"
+    >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center gap-2 sm:gap-3">
         {/* Logo & Store Title */}
         <button

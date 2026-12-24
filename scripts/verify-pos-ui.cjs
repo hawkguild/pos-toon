@@ -1,7 +1,8 @@
-// UI checks for the POS screen (needs a running dev server and Playwright).
+// UI checks for the POS screen (needs a running dev server, Playwright and poppler's pdftotext).
 // Usage: node scripts/verify-pos-ui.cjs <url> <outDir>
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { AsyncLocalStorage } = require('async_hooks');
 const { chromium } = require('playwright');
 
@@ -55,10 +56,10 @@ const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300
 <circle cx="170" cy="140" r="48" fill="#5d8a4a"/><circle cx="240" cy="175" r="55" fill="#c4713b"/></svg>`;
 
 /**
- * Logs in on a fresh browser context. `shopName`, `manyCategories` and `stockCases` edit the
+ * Logs in on a fresh browser context. `shopName`, `manyCategories`, `manyProducts` and `stockCases` edit the
  * data mirrored to localStorage; product images are aborted unless `pictures` is set.
  */
-async function openPos(browser, { viewport, dark = false, shopName, pictures, manyCategories, stockCases }) {
+async function openPos(browser, { viewport, dark = false, shopName, pictures, manyCategories, manyProducts, stockCases }) {
   const context = await browser.newContext({ viewport });
   context.setDefaultTimeout(10000);
   await context.route(
@@ -74,8 +75,8 @@ async function openPos(browser, { viewport, dark = false, shopName, pictures, ma
   await page.goto(url);
   const userField = page.locator('input[type="text"]');
   await userField.waitFor();
-  if (shopName !== undefined || manyCategories || stockCases) {
-    await page.evaluate(({ name, many, stock }) => {
+  if (shopName !== undefined || manyCategories || manyProducts || stockCases) {
+    await page.evaluate(({ name, many, products60, stock }) => {
       const edit = (key, change) => {
         const full = `THAI_MULTI_POS_2026_${key}`;
         const data = JSON.parse(localStorage.getItem(full));
@@ -90,6 +91,13 @@ async function openPos(browser, { viewport, dark = false, shopName, pictures, ma
         }
         return settings;
       });
+      if (products60) {
+        edit('products', (products) =>
+          Array.from({ length: 60 }, (_, i) =>
+            i < products.length ? products[i] : { ...products[i % products.length], id: `extra-${i}`, code: `X-${i}` }
+          )
+        );
+      }
       if (stock) {
         edit('products', (products) =>
           products.map((p) =>
@@ -97,7 +105,7 @@ async function openPos(browser, { viewport, dark = false, shopName, pictures, ma
           )
         );
       }
-    }, { name: shopName ?? null, many: !!manyCategories, stock: !!stockCases });
+    }, { name: shopName ?? null, many: !!manyCategories, products60: !!manyProducts, stock: !!stockCases });
     await page.reload();
   }
   await userField.fill(username);
@@ -208,8 +216,8 @@ async function checkNameGoesHome(page, label) {
 const cartCount = async (page) => parseInt(await page.getByText(/^\d+ รายการ$/).innerText(), 10);
 const card = (page, code) => page.getByTestId('product-card').filter({ hasText: code });
 const isFocused = (locator) => locator.evaluate((el) => el === document.activeElement);
-/** Waits for the locator to disappear; false if it is still there after a second. */
-const isGone = (locator) => locator.waitFor({ state: 'detached', timeout: 1000 }).then(() => true, () => false);
+/** Waits for the locator to disappear; false if it is still there after `timeout` ms. */
+const isGone = (locator, timeout = 1000) => locator.waitFor({ state: 'detached', timeout }).then(() => true, () => false);
 const moreButton = (page) => page.getByRole('button', { name: 'เพิ่มเติม' });
 const MORE_ITEMS = ['ประวัติบิล/คืนสินค้า', 'เมนูด่วน', 'เพิ่มเมนู', 'คีย์ลัด'];
 
@@ -271,7 +279,7 @@ async function checkMoreMenu(page, label) {
   // A window opened by a shortcut lies above the menu: the menu must not stay open under it
   await button.click();
   await page.keyboard.press('F1');
-  check(`${label}: a shortcut window closes the more menu`, (await menu.count()) === 0);
+  check(`${label}: a shortcut window closes the more menu`, await isGone(menu));
   await page.waitForTimeout(100); // let the key listener pick up the new state
   await page.keyboard.press('Escape');
   check(`${label}: one Escape then closes that window`, (await help.count()) === 0);
@@ -499,6 +507,15 @@ async function checkCartControls(page, label) {
   await plus.click();
   const after = await quantity.textContent();
   check(`${label}: + adds one and keeps the unit`, /^1 \S+/.test(before) && after === before.replace('1', '2'), `${before} -> ${after}`);
+  await page.keyboard.press('Enter');
+  check(`${label}: a scanner's Enter after clicking + changes nothing`, (await quantity.textContent()) === after, await quantity.textContent());
+  while ((await quantity.textContent()) !== after) await minus.click();
+  await plus.press('Enter');
+  check(`${label}: + keeps focus for the keyboard`, await isFocused(plus));
+  await minus.click();
+  await page.keyboard.press('Enter');
+  check(`${label}: a scanner's Enter after clicking - changes nothing`,
+    (await cartCount(page)) === 1 && (await quantity.textContent()) === after);
   await minus.click();
   check(`${label}: - takes one off`, (await quantity.textContent()) === before);
   await page.getByRole('button', { name: /^ลบ กะเพราหมูสับ/ }).click();
@@ -528,7 +545,7 @@ async function checkCartControls(page, label) {
   check(`${label}: the chosen member is on the receipt`,
     (await receipt.innerText()).includes((await select.locator('option:checked').textContent()).trim().split(' (')[0]));
   await shot(page, `${label}-receipt`);
-  check(`${label}: shortcut toast goes away by itself`, await isGone(toast));
+  check(`${label}: shortcut toast goes away by itself`, await isGone(toast, 3000));
 }
 
 const scrollLocked = (page) => page.evaluate(() => getComputedStyle(document.body).overflowY === 'hidden');
@@ -670,6 +687,66 @@ async function checkSheetLayers(page, label) {
   check(`${label}: bar is empty after the sale`, (await cartBar(page).innerText()).includes('0 รายการ'));
 }
 
+/** Text of each page of the printed screen. */
+async function printedPages(page, file, options) {
+  const target = path.join(outDir, `${file}.pdf`);
+  await page.pdf({ path: target, printBackground: true, ...options });
+  return execFileSync('pdftotext', ['-layout', target, '-'], { encoding: 'utf8' }).split('\f').slice(0, -1);
+}
+
+async function checkPrint(page, label) {
+  await fillCart(page);
+  if (await cartBar(page).isVisible()) await cartBar(page).click();
+  await settle(page);
+  const total = (await netTotal(page)).trim();
+  await checkCashSale(page, label);
+  const orderNo = (await page.locator('.printable-receipt').innerText()).match(/ORD-\d+-\d+/)[0];
+  for (const [paper, options] of [['80mm', { width: '80mm', height: '200mm' }], ['A4', { format: 'A4' }]]) {
+    const pages = await printedPages(page, `${label}-${paper}`, options);
+    const text = pages.join('');
+    const copies = text.split(orderNo).length - 1;
+    check(`${label}: ${paper} print is one receipt on one page`, pages.length === 1 && copies === 1, `${pages.length} pages, ${copies} receipts`);
+    const missing = ['KT-20260810-001', 'RAW', 'KD Koh Tao', total.slice(1), '1,375'].filter((t) => !text.includes(t));
+    check(`${label}: ${paper} print has the items, total and change`, missing.length === 0, `missing ${missing.join(', ')}`);
+  }
+}
+
+/** A window opened from the header covers the page, so Alt+C must not open the sheet under it. */
+async function checkHeaderWindows(page, label) {
+  const header = page.locator('header');
+  const userButton = page.getByRole('button', { name: /^เมนูผู้ใช้/ });
+  const windows = [
+    ['info window', () => header.getByRole('button', { name: /ข้อมูล/ }).click(), () => page.getByRole('button', { name: 'รับทราบและเข้าใจ' }).click()],
+    ['user menu', () => userButton.click(), () => userButton.click()],
+    ['theme window', async () => {
+      await userButton.click();
+      await page.getByTestId('user-menu').getByRole('button', { name: /เปลี่ยนธีม/ }).click();
+    }, () => page.locator('header .fixed button').first().click()],
+  ];
+  for (const [name, open, close] of windows) {
+    await open();
+    await page.keyboard.press('Alt+c');
+    await settle(page);
+    const opened = await cartPanel(page).isVisible();
+    check(`${label}: Alt+C does not open the sheet under the ${name}`, !opened);
+    if (opened) await page.keyboard.press('Escape');
+    await close();
+  }
+  await page.keyboard.press('Alt+c');
+  check(`${label}: Alt+C opens the sheet once they are closed`, await cartPanel(page).isVisible());
+  await page.keyboard.press('F3');
+  await settle(page);
+  const boxes = {
+    toast: await page.getByTestId('shortcut-toast').boundingBox(),
+    barcode: await page.getByPlaceholder(/สแกน Barcode/).boundingBox(),
+    bar: await cartBar(page).boundingBox(),
+  };
+  const { toast, barcode, bar } = boxes;
+  check(`${label}: shortcut toast sits between the barcode box and the cart bar`,
+    toast.y >= barcode.y + barcode.height && toast.y + toast.height <= bar.y, JSON.stringify(boxes));
+  await shot(page, `${label}-toast`);
+}
+
 async function checkCashier(page, label) {
   await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
   await page.getByTestId('user-menu').locator('button[aria-pressed]', { hasText: 'cashier' }).first().click();
@@ -732,6 +809,7 @@ function listCases(browser) {
       if (size === 'mobile') add(`${label}-layers`, { viewport, dark, pictures: true }, checkSheetLayers);
     }
 
+    add(`${size}-print`, { viewport, manyProducts: true }, checkPrint);
     add(`${size}-many`, { viewport, manyCategories: true }, checkCategories);
 
     const names = {
@@ -746,6 +824,8 @@ function listCases(browser) {
       });
     }
   }
+  add('mobile-header', { viewport: VIEWPORTS.mobile }, checkHeaderWindows);
+  add('tablet-header', { viewport: { width: 768, height: 1024 } }, checkHeaderWindows);
   return cases;
 }
 

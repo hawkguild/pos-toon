@@ -381,8 +381,9 @@ export const POSTerminal: React.FC = () => {
         (e.altKey && (e.key === 'c' || e.key === 'C'))
       ) {
         e.preventDefault();
-        // The select is hidden below lg until the sheet is open
-        if (!hasOpenWindow && !window.matchMedia('(min-width: 64rem)').matches) {
+        // The select is hidden below lg until the sheet is open. Navbar marks its header while its menu or a window is open.
+        const isHeaderBusy = !!document.querySelector('header[data-busy]');
+        if (!hasOpenWindow && !isHeaderBusy && !window.matchMedia('(min-width: 64rem)').matches) {
           flushSync(() => setIsMobileCartOpen(true));
         }
         customerSelectRef.current?.focus();
@@ -492,12 +493,17 @@ export const POSTerminal: React.FC = () => {
     setCustomGramWeight(1);
   };
 
+  const changeQuantity = (e: React.MouseEvent<HTMLButtonElement>, itemId: string, quantity: number) => {
+    if (e.detail > 0) e.currentTarget.blur(); // a scanner's Enter must not press it again
+    updateCartQuantity(itemId, quantity);
+  };
+
   const isCheckoutBlocked = cart.length === 0 || (hasCannabisInCart && !ageVerified);
 
   return (
     <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* LEFT & CENTER: Product Catalog & Category Nav (7 Cols) */}
-      <div inert={isMobileCartOpen} className={`min-w-0 lg:col-span-7 flex flex-col gap-3 ${columnHeight}`}>
+      <div inert={isMobileCartOpen} className={`min-w-0 print:hidden lg:col-span-7 flex flex-col gap-3 ${columnHeight}`}>
         {/* Search, barcode scanner and secondary actions */}
         <div className="bg-white border border-slate-200 p-3 rounded-2xl flex flex-wrap items-center gap-2">
           {/* Search Input with Hotkey Ref */}
@@ -764,7 +770,8 @@ export const POSTerminal: React.FC = () => {
         </div>
       </div>
 
-      {/* RIGHT: Cart & Checkout Panel (5 Cols from lg up, a bottom sheet below) */}
+      {/* RIGHT: Cart & Checkout Panel (5 Cols from lg up, a bottom sheet below).
+          Catalog, cart and bar leave the print layout: the fixed receipt repeats on every page they would fill. */}
       {isMobileCartOpen && (
         <div
           data-testid="cart-backdrop"
@@ -779,7 +786,7 @@ export const POSTerminal: React.FC = () => {
         aria-modal={isMobileCartOpen || undefined}
         aria-labelledby="cart-title"
         tabIndex={-1}
-        className={`bg-white border border-slate-200 flex-col overflow-hidden focus:outline-none lg:col-span-5 lg:flex lg:self-start lg:sticky lg:top-20 lg:rounded-2xl ${columnHeight} ${
+        className={`print:hidden! bg-white border border-slate-200 flex-col overflow-hidden focus:outline-none lg:col-span-5 lg:flex lg:self-start lg:sticky lg:top-20 lg:rounded-2xl ${columnHeight} ${
           isMobileCartOpen
             ? 'flex max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:h-[85dvh] max-lg:max-h-[calc(100dvh-4.5rem)] max-lg:rounded-t-2xl max-lg:shadow-2xl max-lg:transition-transform max-lg:duration-200 max-lg:starting:translate-y-full motion-reduce:transition-none'
             : 'hidden'
@@ -974,7 +981,7 @@ export const POSTerminal: React.FC = () => {
                     <div className="xl:row-start-2 mt-1 xl:mt-0 flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => updateCartQuantity(item.id, item.quantity - 1)}
+                        onClick={(e) => changeQuantity(e, item.id, item.quantity - 1)}
                         className={quantityButton}
                         aria-label={`ลดจำนวน ${item.productName}`}
                       >
@@ -985,7 +992,7 @@ export const POSTerminal: React.FC = () => {
                       </span>
                       <button
                         type="button"
-                        onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
+                        onClick={(e) => changeQuantity(e, item.id, item.quantity + 1)}
                         className={quantityButton}
                         aria-label={`เพิ่มจำนวน ${item.productName}`}
                       >
@@ -1063,7 +1070,7 @@ export const POSTerminal: React.FC = () => {
       {/* Cart bar that opens the sheet; App's footer leaves room for its height */}
       <div
         inert={isMobileCartOpen}
-        className="lg:hidden fixed inset-x-0 bottom-0 z-20 h-[calc(4rem+env(safe-area-inset-bottom))] px-3 pt-2 bg-white border-t border-slate-200"
+        className="print:hidden lg:hidden fixed inset-x-0 bottom-0 z-20 h-[calc(4rem+env(safe-area-inset-bottom))] px-3 pt-2 bg-white border-t border-slate-200"
       >
         <button
           ref={cartBarRef}
@@ -1084,7 +1091,9 @@ export const POSTerminal: React.FC = () => {
       {shortcutToast && (
         <div
           data-testid="shortcut-toast"
-          className="fixed top-20 inset-x-4 mx-auto w-fit lg:top-auto lg:bottom-6 lg:left-6 lg:right-auto lg:mx-0 pointer-events-none z-50 bg-slate-900/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700 backdrop-blur-md flex items-center space-x-2 text-xs font-semibold animate-in fade-in slide-in-from-bottom-3 duration-200"
+          className={`fixed ${
+            isMobileCartOpen ? 'top-20' : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]'
+          } inset-x-4 mx-auto w-fit lg:top-auto lg:bottom-6 lg:left-6 lg:right-auto lg:mx-0 pointer-events-none z-50 bg-slate-900/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-slate-700 backdrop-blur-md flex items-center space-x-2 text-xs font-semibold animate-in fade-in slide-in-from-bottom-3 duration-200`}
         >
           <Keyboard className="w-4 h-4 text-emerald-400" />
           <span>{shortcutToast}</span>
