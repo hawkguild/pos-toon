@@ -208,10 +208,11 @@ export const POSTerminal: React.FC = () => {
     };
   }, [isMobileCartOpen]);
 
-  // flushSync: the element to focus must be rendered, visible and not inert first
-  const closeMobileCart = (focusRef: React.RefObject<HTMLElement | null> = cartBarRef) => {
+  const closeMobileCart = (focusRef?: React.RefObject<HTMLElement | null>) => {
+    // flushSync: the element to focus must be rendered, visible and not inert first
     flushSync(() => setIsMobileCartOpen(false));
-    focusRef.current?.focus({ preventScroll: true });
+    if (focusRef) focusRef.current?.focus({ preventScroll: true });
+    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
 
   useEffect(() => {
@@ -428,7 +429,7 @@ export const POSTerminal: React.FC = () => {
         } else if (isAddMenuModalOpen) {
           setIsAddMenuModalOpen(false);
         } else if (isMobileCartOpen && !hasOpenWindow) {
-          closeMobileCart();
+          closeMobileCart(cartBarRef);
         } else if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
@@ -786,7 +787,7 @@ export const POSTerminal: React.FC = () => {
       >
         {/* Header, member, cannabis control and items scroll together */}
         <div data-testid="cart-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-          <div className="max-lg:sticky max-lg:top-0 max-lg:z-10 bg-white border-b border-slate-100 px-4 py-3 flex items-center gap-2">
+          <div className="max-lg:sticky max-lg:top-0 max-lg:z-10 bg-white border-b border-slate-100 px-4 py-3 lg:py-2 flex items-center gap-2">
             <div className="flex-1 min-w-0">
               <h3 id="cart-title" className="truncate text-base font-bold text-slate-900">รายการขาย</h3>
               <p className="text-xs text-slate-500">{cart.length} รายการ</p>
@@ -826,7 +827,8 @@ export const POSTerminal: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => closeMobileCart()}
+              // Only a keyboard press (detail 0) returns focus to the bar, or a scanner's Enter would reopen the sheet
+              onClick={(e) => closeMobileCart(e.detail === 0 ? cartBarRef : undefined)}
               className={`lg:hidden w-10 h-10 shrink-0 rounded-xl text-slate-600 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer ${focusRing}`}
               title="ปิดตะกร้า (Esc)"
               aria-label="ปิดตะกร้า"
@@ -835,19 +837,23 @@ export const POSTerminal: React.FC = () => {
             </button>
           </div>
 
-          <div className="px-4 py-3 space-y-2.5">
+          <div className="px-4 py-3 lg:py-2 space-y-2.5 lg:space-y-2">
             {/* Upsell Suggestion Banner */}
             {upsellSuggestions && upsellSuggestions.length > 0 && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 flex items-center gap-2.5">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 lg:p-1 lg:pl-3 flex items-center gap-2.5">
                 <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
-                <div className="flex-1 min-w-0 text-xs text-amber-800">
-                  <p className="font-bold">ข้อเสนอสุดพิเศษ / โปรโมชั่นแนะนำ!</p>
-                  <p>{upsellSuggestions[0].message}</p>
+                {/* One line from lg up, with the full text in the title */}
+                <div
+                  className="flex-1 min-w-0 text-xs text-amber-800"
+                  title={`ข้อเสนอสุดพิเศษ / โปรโมชั่นแนะนำ! ${upsellSuggestions[0].message}`}
+                >
+                  <p className="font-bold lg:sr-only">ข้อเสนอสุดพิเศษ / โปรโมชั่นแนะนำ!</p>
+                  <p className="lg:truncate">{upsellSuggestions[0].message}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsPromotionModalOpen(true)}
-                  className={`h-10 shrink-0 px-3 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold transition cursor-pointer ${focusRing}`}
+                  className={`h-10 lg:h-7 shrink-0 px-3 rounded-xl lg:rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold transition cursor-pointer ${focusRing}`}
                 >
                   ดูโปร
                 </button>
@@ -866,7 +872,7 @@ export const POSTerminal: React.FC = () => {
                   const found = customers.find((c) => c.id === e.target.value);
                   setSelectedCustomer(found || null);
                 }}
-                className={`${toolbarInput} appearance-none truncate pl-9 pr-9 sm:pr-24 cursor-pointer`}
+                className={`${toolbarInput} lg:h-10 appearance-none truncate pl-9 pr-9 sm:pr-24 cursor-pointer`}
               >
                 <option value="">-- เลือกลูกค้า / สมาชิก (สะสมแต้ม) --</option>
                 {(customers || []).map((c) => (
@@ -881,7 +887,7 @@ export const POSTerminal: React.FC = () => {
 
             {/* Cannabis Compliance Controls if Cannabis in Cart */}
             {hasCannabisInCart && (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-xs space-y-1">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 lg:py-2 text-xs space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-1 font-semibold text-emerald-900">
                   <span className="flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -895,7 +901,7 @@ export const POSTerminal: React.FC = () => {
                 </div>
 
                 {/* Age 20+ Checkbox */}
-                <label className="min-h-10 flex items-center gap-2.5 text-slate-700 font-medium cursor-pointer">
+                <label className="min-h-10 lg:min-h-6 flex items-center gap-2.5 text-slate-700 font-medium cursor-pointer">
                   <input
                     type="checkbox"
                     checked={ageVerified}
@@ -912,7 +918,7 @@ export const POSTerminal: React.FC = () => {
                   placeholder="เลขที่ใบสั่งจ่ายสมุนไพร / ใบรับรอง (ถ้ามี)"
                   value={prescriptionRef}
                   onChange={(e) => setPrescriptionRef(e.target.value)}
-                  className={`${toolbarInput} px-3`}
+                  className={`${toolbarInput} lg:h-9 px-3`}
                 />
               </div>
             )}
@@ -927,76 +933,73 @@ export const POSTerminal: React.FC = () => {
             ) : (
               <ul>
                 {cart.map((item) => (
-                  <li key={item.id} className="py-3 first:pt-1 last:pb-0 border-b border-slate-100 last:border-b-0 space-y-2">
-                    <div className="flex items-start gap-2">
-                      <div className="flex-1 min-w-0">
-                        <h4 className="text-sm font-semibold text-slate-900">{item.productName}</h4>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                          <span>
-                            ฿{item.price.toLocaleString()} /{item.unit}
-                          </span>
-                          {item.lotNumber && (
-                            <span className={`${badge} bg-emerald-50 text-emerald-800 border-emerald-200`}>
-                              Lot: {item.lotNumber}
-                            </span>
-                          )}
-                          {item.batchNo && (
-                            <span className={`${badge} bg-blue-50 text-blue-800 border-blue-200`}>
-                              Batch: {item.batchNo}
-                            </span>
-                          )}
-                          {item.appliedPromotionName && (
-                            <span className={`${badge} max-w-full truncate bg-amber-50 text-amber-800 border-amber-200`} title={item.appliedPromotionName}>
-                              <Tag className="inline w-3 h-3 mr-1" />
-                              {item.appliedPromotionName}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                  // Name, details, then quantity and total; from xl the details sit between those two
+                  <li
+                    key={item.id}
+                    className="py-3 xl:py-2 first:pt-1 last:pb-0 border-b border-slate-100 last:border-b-0 grid grid-cols-[1fr_auto] xl:grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1"
+                  >
+                    <h4 className="min-w-0 xl:col-span-2 text-sm font-semibold text-slate-900">{item.productName}</h4>
+                    <button
+                      type="button"
+                      onClick={() => removeFromCart(item.id)}
+                      className={`w-10 h-10 xl:w-8 xl:h-8 -my-1.5 -mr-2 self-start justify-self-end rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer ${focusRing}`}
+                      title="ลบรายการ"
+                      aria-label={`ลบ ${item.productName}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
 
+                    <div className="min-w-0 col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500">
+                      <span>
+                        ฿{item.price.toLocaleString()} /{item.unit}
+                      </span>
+                      {item.lotNumber && (
+                        <span className={`${badge} bg-emerald-50 text-emerald-800 border-emerald-200`}>
+                          Lot: {item.lotNumber}
+                        </span>
+                      )}
+                      {item.batchNo && (
+                        <span className={`${badge} bg-blue-50 text-blue-800 border-blue-200`}>
+                          Batch: {item.batchNo}
+                        </span>
+                      )}
+                      {item.appliedPromotionName && (
+                        <span className={`${badge} max-w-full truncate bg-amber-50 text-amber-800 border-amber-200`} title={item.appliedPromotionName}>
+                          <Tag className="inline w-3 h-3 mr-1" />
+                          {item.appliedPromotionName}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="xl:row-start-2 mt-1 xl:mt-0 flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => removeFromCart(item.id)}
-                        className={`w-10 h-10 -mt-1.5 -mr-2 shrink-0 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer ${focusRing}`}
-                        title="ลบรายการ"
-                        aria-label={`ลบ ${item.productName}`}
+                        onClick={() => updateCartQuantity(item.id, item.quantity - 1)}
+                        className={quantityButton}
+                        aria-label={`ลดจำนวน ${item.productName}`}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <span data-testid="cart-quantity" className="min-w-14 px-1 text-center text-sm font-semibold text-slate-900">
+                        {item.quantity} {item.unit}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
+                        className={quantityButton}
+                        aria-label={`เพิ่มจำนวน ${item.productName}`}
+                      >
+                        <Plus className="w-4 h-4" />
                       </button>
                     </div>
 
-                    {/* Quantity & line total */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => updateCartQuantity(item.id, item.quantity - 1)}
-                          className={quantityButton}
-                          aria-label={`ลดจำนวน ${item.productName}`}
-                        >
-                          <Minus className="w-4 h-4" />
-                        </button>
-                        <span data-testid="cart-quantity" className="min-w-14 px-1 text-center text-sm font-semibold text-slate-900">
-                          {item.quantity} {item.unit}
+                    <div className="xl:row-start-2 flex flex-wrap xl:flex-col items-baseline xl:items-end justify-end gap-x-2">
+                      {item.discount > 0 && (
+                        <span className="text-xs text-rose-800 line-through">
+                          ฿{(item.price * item.quantity).toLocaleString()}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
-                          className={quantityButton}
-                          aria-label={`เพิ่มจำนวน ${item.productName}`}
-                        >
-                          <Plus className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap items-baseline justify-end gap-x-2">
-                        {item.discount > 0 && (
-                          <span className="text-xs text-rose-800 line-through">
-                            ฿{(item.price * item.quantity).toLocaleString()}
-                          </span>
-                        )}
-                        <span className="text-sm font-bold text-emerald-800">฿{item.subtotal.toLocaleString()}</span>
-                      </div>
+                      )}
+                      <span className="text-sm font-bold text-emerald-800">฿{item.subtotal.toLocaleString()}</span>
                     </div>
                   </li>
                 ))}
@@ -1006,29 +1009,24 @@ export const POSTerminal: React.FC = () => {
         </div>
 
         {/* Totals & checkout stay at the bottom */}
-        <div className="shrink-0 border-t border-slate-200 px-4 pt-3 pb-4 max-lg:pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <div className="space-y-1 text-xs text-slate-600">
-            <div className="flex justify-between">
-              <span>ราคารวม</span>
-              <span className="font-semibold text-slate-800">฿{subtotal.toLocaleString()}</span>
-            </div>
+        <div className="shrink-0 border-t border-slate-200 px-4 pt-3 pb-4 lg:pt-2 lg:pb-3 max-lg:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <div className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 text-xs text-slate-600">
+            <span>
+              ราคารวม <span className="font-semibold text-slate-800">฿{subtotal.toLocaleString()}</span>
+            </span>
             {totalDiscount > 0 && (
-              <div className="flex justify-between font-medium text-rose-800">
-                <span>ส่วนลด</span>
-                <span>-฿{totalDiscount.toLocaleString()}</span>
-              </div>
+              <span className="font-medium text-rose-800">ส่วนลด -฿{totalDiscount.toLocaleString()}</span>
             )}
-            <div className="flex justify-between">
-              <span>ภาษีมูลค่าเพิ่ม VAT ({shopSettings.vatPercent}%)</span>
-              <span>฿{taxAmount.toFixed(2)}</span>
-            </div>
-            <div className="flex items-baseline justify-between pt-1 font-bold text-slate-900">
-              <span className="text-sm">ยอดรวมสุทธิ</span>
-              <span data-testid="net-total" className="text-2xl leading-8 text-emerald-800">฿{netTotal.toLocaleString()}</span>
-            </div>
+            <span>
+              ภาษีมูลค่าเพิ่ม VAT ({shopSettings.vatPercent}%) ฿{taxAmount.toFixed(2)}
+            </span>
+          </div>
+          <div className="mt-1 flex items-baseline justify-between font-bold text-slate-900">
+            <span className="text-sm">ยอดรวมสุทธิ</span>
+            <span data-testid="net-total" className="text-2xl leading-8 text-emerald-800">฿{netTotal.toLocaleString()}</span>
           </div>
 
-          <div className="mt-3 flex gap-2">
+          <div className="mt-2 flex gap-2">
             <button
               type="button"
               disabled={isCheckoutBlocked}

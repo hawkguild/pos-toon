@@ -401,11 +401,37 @@ const scrollPage = (page, top) => page.evaluate((y) => window.scrollTo(0, y), to
 const CART_CODES = ['FOD-001', 'FOD-003', 'FOD-004', 'KTM-001', 'GEN-001'];
 
 /** Five products and one gram of cannabis, by clicking the cards. */
-async function fillCart(page) {
-  for (const code of CART_CODES) await card(page, code).click();
-  await card(page, 'CNB-001').click();
-  await page.getByRole('button', { name: /^เพิ่มลงตะกร้า/ }).click();
+async function fillCart(page, { taggedFirst = false } = {}) {
+  const codes = [...CART_CODES, 'CNB-001'];
+  if (taggedFirst) codes.reverse(); // items with a lot or batch tag, the tallest, come early
+  for (const code of codes) {
+    await card(page, code).click();
+    if (code === 'CNB-001') await page.getByRole('button', { name: /^เพิ่มลงตะกร้า/ }).click();
+  }
   await scrollPage(page, 0);
+}
+
+/** With the cannabis panel and promotion banner showing, before any scrolling in the cart. */
+async function checkItemsInView(page, label) {
+  const seen = await page.getByTestId('cart-scroll').evaluate((el) => {
+    el.scrollTop = 0;
+    const box = el.getBoundingClientRect();
+    const inside = (node) => {
+      const { top, bottom, height } = node.getBoundingClientRect();
+      return height > 0 && top >= box.top && bottom <= box.bottom;
+    };
+    const names = [...el.querySelectorAll('h4')];
+    const button = (text) => [...el.querySelectorAll('button')].filter((b) => b.textContent.includes(text));
+    return {
+      items: names.filter((name) => inside(name.closest('li'))).length,
+      banner: button('ดูโปร').some(inside),
+      age: [...el.querySelectorAll('label')].some((l) => l.textContent.includes('จำหน่ายแก่สตรีมีครรภ์') && inside(l)),
+      prescription: inside(el.querySelector('input[type="text"]')),
+    };
+  });
+  check(`${label}: banner, age check and prescription field show without scrolling`,
+    seen.banner && seen.age && seen.prescription, JSON.stringify(seen));
+  check(`${label}: 2 complete items show without scrolling`, seen.items >= 2, JSON.stringify(seen));
 }
 
 /** Pays the open cart in cash up to the receipt, then closes the receipt. */
@@ -436,6 +462,7 @@ async function checkDesktopCart(page, label) {
   await settle(page);
   await shot(page, `${label}-cart`);
   check(`${label}: six items in the cart`, (await cartCount(page)) === 6);
+  await checkItemsInView(page, label);
 
   const button = checkoutButton(page);
   const headerBottom = await page.locator('header').evaluate((el) => el.getBoundingClientRect().bottom);
@@ -478,7 +505,8 @@ async function checkCartControls(page, label) {
   check(`${label}: remove empties the cart`, (await cartCount(page)) === 0);
   check(`${label}: empty cart cannot be paid`, await checkoutButton(page).isDisabled());
 
-  await fillCart(page);
+  await fillCart(page, { taggedFirst: true });
+  await checkItemsInView(page, `${label}, tagged items first`);
   const age = page.getByRole('checkbox');
   await age.uncheck();
   check(`${label}: cannabis without the age check cannot be paid`,
@@ -556,18 +584,24 @@ async function checkMobileCart(page, label) {
   const close = page.getByRole('button', { name: 'ปิดตะกร้า' });
   check(`${label}: close button stays on screen when the items are scrolled`, await isReachable(close));
 
-  const closings = {
-    'close button': () => close.click(),
-    Escape: () => page.keyboard.press('Escape'),
-    backdrop: () => page.mouse.click(195, 100),
-  };
-  for (const [name, act] of Object.entries(closings)) {
+  const closings = [
+    ['close button', () => close.click(), false],
+    ['backdrop', () => page.mouse.click(195, 100), false],
+    ['Escape', () => page.keyboard.press('Escape'), true],
+    ['Enter on the close button', () => close.press('Enter'), true],
+  ];
+  for (const [name, act, byKeyboard] of closings) {
     if (!(await cartPanel(page).isVisible())) await bar.click();
     await settle(page);
     await act();
     check(`${label}: ${name} closes the sheet`,
       !(await cartPanel(page).isVisible()) && (await backdrop(page).count()) === 0 && !(await scrollLocked(page)));
-    check(`${label}: focus returns to the bar (${name})`, await isFocused(bar));
+    if (byKeyboard) {
+      check(`${label}: focus returns to the bar (${name})`, await isFocused(bar));
+    } else {
+      await page.keyboard.press('Enter');
+      check(`${label}: a scanner's Enter does not reopen the sheet (${name})`, !(await cartPanel(page).isVisible()));
+    }
   }
 }
 
