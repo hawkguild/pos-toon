@@ -18,7 +18,8 @@ const VIEWPORTS = {
 };
 
 const seed = fs.readFileSync(path.join(__dirname, '../src/data/initialData.ts'), 'utf8');
-const [, username, password] = seed.match(/username: '(admin)', password: '([^']+)'/);
+const accounts = Object.fromEntries([...seed.matchAll(/username: '(\w+)', password: '([^']+)'.*?pin: '(\d+)'/g)]
+  .map(([, username, password, pin]) => [username, { password, pin }]));
 
 let failures = 0;
 const caseOutput = new AsyncLocalStorage(); // lines of the case that is running
@@ -59,7 +60,7 @@ const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300
  * Logs in on a fresh browser context. `shopName`, `manyCategories`, `manyProducts`, `cartItems` and `stockCases` edit the
  * data mirrored to localStorage; product images are aborted unless `pictures` is set.
  */
-async function openPos(browser, { viewport, dark = false, shopName, pictures, manyCategories, manyProducts, cartItems, stockCases }) {
+async function openPos(browser, { viewport, dark = false, shopName, pictures, manyCategories, manyProducts, cartItems, stockCases, username = 'admin' }) {
   const context = await browser.newContext({ viewport });
   context.setDefaultTimeout(10000);
   await context.route(
@@ -120,7 +121,7 @@ async function openPos(browser, { viewport, dark = false, shopName, pictures, ma
     await page.reload();
   }
   await userField.fill(username);
-  await page.locator('input[type="password"]').fill(password);
+  await page.locator('input[type="password"]').fill(accounts[username].password);
   await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
   await page.locator('header').waitFor();
   return { context, page };
@@ -954,6 +955,68 @@ async function checkRemoveFocus(page, label) {
   check(`${label}: clearing the cart focuses ${empty}`, (await focused()).includes(empty), await focused());
 }
 
+const saved = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(`THAI_MULTI_POS_2026_${k}`)), key);
+
+async function enterPin(page, pin) {
+  for (const digit of pin) await page.getByRole('button', { name: digit, exact: true }).click();
+  await page.getByRole('button', { name: 'ยืนยันอนุมัติ' }).click();
+}
+
+/** A cashier cannot become another user, or reset the data, without a password or a manager's PIN. */
+async function checkAccess(page, label) {
+  const openMenu = () => page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
+  const menu = page.getByTestId('user-menu');
+  const approve = page.getByRole('button', { name: 'ยืนยันอนุมัติ' });
+  let asked = 0;
+  page.on('dialog', (dialog) => { asked++; dialog.dismiss(); });
+
+  await openMenu();
+  await menu.getByRole('button', { name: 'รีเซ็ตข้อมูลสาธิต' }).click();
+  check(`${label}: reset asks for a manager PIN first`, (await approve.isVisible()) && asked === 0);
+  await enterPin(page, accounts.cashier.pin);
+  check(`${label}: a cashier's PIN is refused`, (await approve.isVisible()) && asked === 0);
+  await enterPin(page, accounts.manager.pin);
+  await page.waitForTimeout(200);
+  check(`${label}: a manager's PIN leads to the confirmation`, asked === 1, `${asked} dialogs`);
+  await openMenu();
+  await menu.getByRole('button', { name: 'รีเซ็ตข้อมูลสาธิต' }).click();
+  check(`${label}: the PIN is not remembered`, await approve.isDisabled());
+  await page.getByRole('button', { name: 'ยกเลิก', exact: true }).click();
+
+  await openMenu();
+  await menu.locator('button[aria-pressed="true"]').click();
+  check(`${label}: picking yourself stays signed in`, await page.locator('header').isVisible());
+  await openMenu();
+  await menu.locator('button[aria-pressed="false"]', { hasText: 'admin' }).first().click();
+  check(`${label}: picking another user goes to the login screen`,
+    (await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).isVisible()) && !(await page.locator('header').isVisible()));
+}
+
+/** A refund puts the stock and the cannabis lot back. */
+async function checkRefund(page, label) {
+  const stock = async () => {
+    await page.waitForTimeout(300);
+    const [products, lots] = [await saved(page, 'products'), await saved(page, 'cannabis_lots')];
+    const cannabis = products.find((p) => p.code === 'CNB-001');
+    return [products.find((p) => p.code === 'FOD-001').stockQuantity, cannabis.stockQuantity,
+      ...lots.filter((l) => l.productId === cannabis.id).map((l) => l.remainingWeightGrams)];
+  };
+  const before = await stock();
+  await card(page, 'FOD-001').click();
+  await card(page, 'CNB-001').click();
+  await page.getByRole('button', { name: /^เพิ่มลงตะกร้า/ }).click();
+  await checkCashSale(page, label);
+  await page.getByRole('button', { name: 'ปิดหน้าต่าง' }).click();
+  const sold = await stock();
+  check(`${label}: the sale takes product and lot stock`, before.length === 3 && sold.every((v, i) => Math.abs(before[i] - v - 1) < 0.001), `${before} -> ${sold}`);
+  await moreButton(page).click();
+  await page.getByTestId('more-menu').getByRole('button', { name: 'ประวัติบิล/คืนสินค้า' }).click();
+  await page.getByRole('button', { name: 'คืนสินค้า', exact: true }).first().click();
+  await page.getByRole('button', { name: /^ยืนยันการคืนเงิน/ }).click();
+  const after = await stock();
+  check(`${label}: the refund puts both back`, after.every((v, i) => Math.abs(before[i] - v) < 0.001), `${before} -> ${after}`);
+}
+
 async function checkDesktopHeaderFocus(page, label) {
   await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
   await page.keyboard.press('Alt+c');
@@ -1128,8 +1191,6 @@ async function checkHeaderWindows(page, label) {
 }
 
 async function checkCashier(page, label) {
-  await page.getByRole('button', { name: /^เมนูผู้ใช้/ }).click();
-  await page.getByTestId('user-menu').locator('button[aria-pressed]', { hasText: 'cashier' }).first().click();
   if ((await moreButton(page).count()) !== 1) return check(`${label}: cashier more menu`, false, 'no button');
   await moreButton(page).click();
   const menu = page.getByTestId('more-menu');
@@ -1183,7 +1244,7 @@ function listCases(browser) {
         await page.waitForTimeout(500);
         await shot(page, `${label}-pictures`);
       });
-      add(`${label}-cashier`, { viewport, dark }, checkCashier);
+      add(`${label}-cashier`, { viewport, dark, username: 'cashier' }, checkCashier);
       add(label, { viewport, dark, pictures: true }, size === 'desktop' ? checkDesktopCart : checkMobileCart);
       if (!dark && size === 'desktop') add(`${label}-controls`, { viewport }, checkCartControls);
       if (size === 'mobile') add(`${label}-layers`, { viewport, dark, pictures: true }, checkSheetLayers);
@@ -1221,6 +1282,8 @@ function listCases(browser) {
     add(`payment-${name}`, { viewport }, checkPaymentWindow);
     add(`weight-${name}`, { viewport }, checkWeightPicker);
   }
+  add('access', { viewport: VIEWPORTS.desktop, username: 'cashier' }, checkAccess);
+  add('refund', { viewport: VIEWPORTS.desktop }, checkRefund);
   add('avatars', { viewport: VIEWPORTS.desktop }, checkAvatars);
   add('remove-focus-desktop', { viewport: VIEWPORTS.desktop }, checkRemoveFocus);
   add('remove-focus-mobile', { viewport: VIEWPORTS.mobile }, checkRemoveFocus);

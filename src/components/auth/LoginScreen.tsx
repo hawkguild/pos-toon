@@ -32,7 +32,7 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full py-8 sm:py-12 bg-slate-50 text-slate-800 flex flex-col justify-center items-center p-4 sm:p-6 relative font-sans selection:bg-red-600 selection:text-white">
+    <div className="flex-1 py-8 sm:py-12 bg-slate-50 text-slate-800 flex flex-col justify-center items-center p-4 sm:p-6 relative font-sans selection:bg-red-600 selection:text-white">
       {/* Background Soft Red Glow */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-gradient-to-b from-red-100/60 to-transparent pointer-events-none blur-3xl" />
 

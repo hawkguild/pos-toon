@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePOS } from '../../context/POSContext';
 import { User } from '../../types';
 import { ShieldCheck, ShieldAlert, Lock, Key, X, Check, ArrowRight, UserCheck } from 'lucide-react';
@@ -24,6 +24,14 @@ export const ManagerAuthModal: React.FC<ManagerAuthModalProps> = ({
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [selectedManagerId, setSelectedManagerId] = useState<string>('');
+
+  // The window stays mounted while closed: never keep a PIN for whoever opens it next
+  useEffect(() => {
+    if (!isOpen) {
+      setPin('');
+      setErrorMsg('');
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
